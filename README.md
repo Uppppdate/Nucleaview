@@ -39,7 +39,7 @@ The graph canvas has a right-hand Graph Settings panel:
 - Node size changes each nuclide circle and its centred label.
 - Mouse wheel zooms around the pointer in gentle 5% steps; holding the left mouse button and dragging pans the graph.
 - Hovering over a node opens a selectable information card. Move the pointer into the card to select text or click Copy information to place the complete card text on the clipboard.
-- Decay labels (including a reported branch percentage when available) rotate along each connection line.
+- Decay labels (including reported branching percentages when available) sit slightly above and parallel to each connection, with size and offset scaled by link thickness; node labels scale with node diameter.
 - Build animates the graph generation by generation: each connecting line grows from its parent, then the child node appears.
 - Animation speed controls the reveal duration per generation (100–1500 ms).
 - Save GIF exports the same reveal animation as a looping animated GIF. Export is rendered locally from the current graph.
