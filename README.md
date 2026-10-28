@@ -42,7 +42,7 @@ The graph canvas has a right-hand Graph Settings panel:
 - Decay labels (including reported branching percentages) sit above and parallel to their links, with font size and offset scaled to link thickness.
 - Build animates the graph generation by generation: each connecting line grows from its parent, then the child node appears.
 - Animation speed controls the reveal duration per generation (100–1500 ms).
-- Save GIF exports the same reveal animation as a looping animated GIF. Export is rendered locally from the current graph.
+- Save GIF exports the same reveal animation as a looping animated GIF. Frames are rendered at 1920×1280 with antialiasing and high-quality 256-colour palette quantization to preserve round nodes and readable labels.
 
 Graph layout settings apply to the active session. Changing layout settings redraws the current graph and fits it to the viewport. GIF export uses the current graph layout and animation speed.
 
@@ -58,4 +58,4 @@ End users should not need to install Python or pip packages: build a native pack
 
 ## Scientific scope
 
-The LiveChart ground-state table exposes the three listed decay modes with branching percentages where evaluated. The current graph derives daughters only for straightforward ground-state alpha (A), beta-minus (B-), beta-plus (B+) and electron-capture (EC) transitions. It does not guess daughters for unsupported channels, and an unknown half-life is not classified as stable. Because this table reports up to three modes, the result must be described as the graph of reported supported branches rather than a guarantee that every physically possible branch has been included. For high-consequence scientific work, check the underlying evaluations and documentation.
+The LiveChart ground-state table exposes the three listed decay modes with branching percentages where evaluated. The first-decay selector can independently choose alpha (A), beta-minus (B-), beta-plus (B+), or electron capture (EC); the compatibility option “Beta (all modes)” includes all beta-minus, beta-plus, and electron-capture branches. The current graph derives daughters only for straightforward ground-state alpha (A), beta-minus (B-), beta-plus (B+) and electron-capture (EC) transitions. It does not guess daughters for unsupported channels, and an unknown half-life is not classified as stable. Because this table reports up to three modes, the result must be described as the graph of reported supported branches rather than a guarantee that every physically possible branch has been included. For high-consequence scientific work, check the underlying evaluations and documentation.

@@ -152,8 +152,9 @@ class GraphView(QGraphicsView):
 
     node_hovered = pyqtSignal(object, object)
     ANIMATION_TICK_MS = 16
-    GIF_WIDTH = 1200
-    GIF_HEIGHT = 800
+    # Render above typical display resolution to keep circles round and text crisp.
+    GIF_WIDTH = 1920
+    GIF_HEIGHT = 1280
     GIF_MAX_FRAMES = 240
     GIF_HOLD_MS = 600
 
@@ -496,6 +497,9 @@ class GraphView(QGraphicsView):
                 mode="I",
                 duration=interval_ms / 1000.0,
                 loop=0,
+                palettesize=256,
+                quantizer="nq",
+                subrectangles=True,
             )
             for index, timestamp in enumerate(times):
                 if progress.wasCanceled():
@@ -548,6 +552,7 @@ class GraphView(QGraphicsView):
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
         target = QRectF(image.rect())
         self.scene.render(painter, target, source_bounds, Qt.KeepAspectRatio)
         painter.end()
