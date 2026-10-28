@@ -39,7 +39,7 @@ The graph canvas has a right-hand Graph Settings panel:
 - Node size changes each nuclide circle and its centred label.
 - Mouse wheel zooms around the pointer in gentle 5% steps; holding the left mouse button and dragging pans the graph.
 - Hovering over a node opens a selectable information card. Move the pointer into the card to select text or click Copy information to place the complete card text on the clipboard.
-- Decay labels (including a reported branch percentage when available) rotate along each connection line.
+- Decay labels (including reported branching percentages) sit above and parallel to their links, with font size and offset scaled to link thickness.
 - Build animates the graph generation by generation: each connecting line grows from its parent, then the child node appears.
 - Animation speed controls the reveal duration per generation (100–1500 ms).
 - Save GIF exports the same reveal animation as a looping animated GIF. Export is rendered locally from the current graph.
@@ -48,7 +48,7 @@ Graph layout settings apply to the active session. Changing layout settings redr
 
 ## Interactive nuclide chart
 
-The Nuclide Chart button opens a pan-and-zoom map of every nuclide in the locally loaded IAEA LiveChart `ground_states` table. Squares are positioned by neutron number N and proton number Z, colored by the first reported decay mode, and expose half-life and decay-branch details on selection. Use the search field to jump to an isotope, filter the map by decay category, or send a selected nuclide to the decay-tree builder.
+The Nuclide Chart button opens a map of every nuclide in the locally loaded IAEA LiveChart `ground_states` table. The map uses a light background, fine 5% zoom steps, and screen-sized proton/neutron axis labels that remain readable at the initial full-map view. Squares are positioned by neutron number N and proton number Z, colored by the first reported decay mode, and expose half-life and decay-branch details on selection. Use the search field to jump to an isotope, filter the map by decay category, or send a selected nuclide to the decay-tree builder.
 
 This first chart covers the current ground-state table, not every excited or metastable nuclear level shown by the full IAEA LiveChart. Those levels require additional API queries and a broader data model. Data source: [IAEA LiveChart of Nuclides](https://nds.iaea.org/relnsd/vcharthtml/VChartHTML.html); Nucleaview is not endorsed by the IAEA.
 
