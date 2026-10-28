@@ -3,8 +3,8 @@ name: Build desktop application
 on:
   workflow_dispatch:
   push:
-    tags:
-      - "v*"
+    branches: [dev, loadingdata]
+    tags: ["v*"]
 
 jobs:
   build:
@@ -29,9 +29,9 @@ jobs:
       - name: Run tests
         run: |
           python -m pytest
-      - name: Build executable
+      - name: Download the current data and build the desktop app
         run: |
-          pyinstaller --noconfirm --clean --windowed --name Nucleaview --paths . main.py
+          python scripts/build_app.py
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
