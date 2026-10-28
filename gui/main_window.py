@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -98,7 +99,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(title)
 
         form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignLeft) if False else None
+        form.setLabelAlignment(Qt.AlignLeft)
 
         self.edge_length_input = QSpinBox()
         self.edge_length_input.setRange(90, 300)
