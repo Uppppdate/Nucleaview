@@ -10,11 +10,15 @@ def _mode_filter(value: str) -> set[str]:
     selected = value.strip().upper().replace("−", "-")
     if selected in {"A", "ALPHA"}:
         return {"A", "ALPHA"}
-    if selected in {"B", "BETA", "BETA DECAY"}:
-        return {"B-", "BETA-", "BETA_MINUS", "B+", "BETA+", "BETA_PLUS", "EC", "E.C."}
-    if selected in {"B-", "BETA-", "BETA_MINUS"}:
+    if selected in {"B", "BETA", "BETA DECAY", "BETA (ALL MODES)", "ALL BETA MODES"}:
+        return {
+            "B-", "BETA-", "BETA_MINUS",
+            "B+", "BETA+", "BETA_PLUS",
+            "EC", "E.C.",
+        }
+    if selected in {"B-", "BETA-", "BETA_MINUS", "BETA MINUS"}:
         return {"B-", "BETA-", "BETA_MINUS"}
-    if selected in {"B+", "BETA+", "BETA_PLUS"}:
+    if selected in {"B+", "BETA+", "BETA_PLUS", "BETA PLUS"}:
         return {"B+", "BETA+", "BETA_PLUS"}
     if selected in {"EC", "E.C.", "ELECTRON CAPTURE"}:
         return {"EC", "E.C."}
