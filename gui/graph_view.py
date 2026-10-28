@@ -208,7 +208,12 @@ class GraphView(QGraphicsView):
         bounds = self.scene.itemsBoundingRect().adjusted(-70, -70, 70, 70)
         if bounds.isNull() or not bounds.isValid():
             bounds = self.scene.sceneRect()
-        self.scene.setSceneRect(bounds)
+        # Keep generous empty space around the graph so the scroll bars have
+        # room to move it even when fitInView initially scales it to the viewport.
+        pan_margin = max(1000, self.edge_length * 8)
+        self.scene.setSceneRect(
+            bounds.adjusted(-pan_margin, -pan_margin, pan_margin, pan_margin)
+        )
         self.fitInView(bounds, Qt.KeepAspectRatio)
 
     def fit_graph(self) -> None:
