@@ -51,7 +51,13 @@ class MainWindow(QMainWindow):
         self.iso_input = QLineEdit()
         self.iso_input.setPlaceholderText("Nuclide, e.g. U-238")
         self.decay_input = QComboBox()
-        self.decay_input.addItems(["Alpha", "Beta"])
+        # Keep the first-decay choice explicit; "Beta" retains the former
+        # combined behaviour (beta-minus, beta-plus and electron capture).
+        self.decay_input.addItem("Alpha (α)", "Alpha")
+        self.decay_input.addItem("Beta− (β−)", "Beta-")
+        self.decay_input.addItem("Beta+ (β+)", "Beta+")
+        self.decay_input.addItem("Electron capture (EC)", "Electron capture")
+        self.decay_input.addItem("Beta (all modes)", "Beta")
         self.build_button = QPushButton("Build")
         self.clear_button = QPushButton("Clear")
         self.save_button = QPushButton("Save")
@@ -215,7 +221,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Data Not Ready", "Load the nuclide data before building a tree.")
             return
         try:
-            tree = build_decay_tree(self.nuclides, name, self.decay_input.currentText())
+            first_mode = self.decay_input.currentData() or self.decay_input.currentText()
+            tree = build_decay_tree(self.nuclides, name, first_mode)
         except ValueError as exc:
             QMessageBox.warning(self, "Nuclide Not Found", str(exc))
             return
