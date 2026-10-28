@@ -6,6 +6,7 @@ import re
 from PyQt5.QtCore import QPoint, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt5.QtWidgets import (
+    QApplication,
     QComboBox,
     QDialog,
     QGraphicsRectItem,
@@ -139,6 +140,9 @@ class _NuclideChartView(QGraphicsView):
         super().__init__(dialog.scene, dialog)
         self.dialog = dialog
         self._panning = False
+        self._press_active = False
+        self._press_start = QPoint()
+        self._pressed_cell = None
         self._last_pos = QPoint()
         self.setRenderHint(QPainter.Antialiasing, True)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
@@ -167,34 +171,47 @@ class _NuclideChartView(QGraphicsView):
             item = self.itemAt(event.pos())
             while item is not None and not isinstance(item, _NuclideCell):
                 item = item.parentItem()
-            if isinstance(item, _NuclideCell):
-                self.dialog.select_nuclide(item.nuclide)
-                event.accept()
-                return
-            self._panning = True
+            self._pressed_cell = item if isinstance(item, _NuclideCell) else None
+            self._press_active = True
+            self._panning = False
+            self._press_start = event.pos()
             self._last_pos = event.pos()
-            self.viewport().setCursor(Qt.ClosedHandCursor)
+            self.viewport().setCursor(
+                Qt.OpenHandCursor if self._pressed_cell is not None else Qt.ClosedHandCursor
+            )
             event.accept()
             return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._panning:
-            delta = event.pos() - self._last_pos
+        if self._press_active:
+            if (
+                not self._panning
+                and (event.pos() - self._press_start).manhattanLength()
+                >= QApplication.startDragDistance()
+            ):
+                self._panning = True
+                self.viewport().setCursor(Qt.ClosedHandCursor)
+            if self._panning:
+                delta = event.pos() - self._last_pos
+                self.horizontalScrollBar().setValue(
+                    self.horizontalScrollBar().value() - delta.x()
+                )
+                self.verticalScrollBar().setValue(
+                    self.verticalScrollBar().value() - delta.y()
+                )
             self._last_pos = event.pos()
-            self.horizontalScrollBar().setValue(
-                self.horizontalScrollBar().value() - delta.x()
-            )
-            self.verticalScrollBar().setValue(
-                self.verticalScrollBar().value() - delta.y()
-            )
             event.accept()
             return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton and self._panning:
+        if event.button() == Qt.LeftButton and self._press_active:
+            if not self._panning and self._pressed_cell is not None:
+                self.dialog.select_nuclide(self._pressed_cell.nuclide)
+            self._press_active = False
             self._panning = False
+            self._pressed_cell = None
             self.viewport().setCursor(Qt.OpenHandCursor)
             event.accept()
             return
