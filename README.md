@@ -37,6 +37,7 @@ The graph canvas has a right-hand Graph Settings panel:
 - Link length controls horizontal spacing between decay generations.
 - Link thickness controls the rendered edge width.
 - Node size changes each nuclide circle and its centred label.
+- The first-decay selector distinguishes alpha, beta-minus (β−), beta-plus (β+), electron capture, and the combined beta-mode filter.
 - Mouse wheel zooms around the pointer in gentle 5% steps; holding the left mouse button and dragging pans the graph.
 - Hovering over a node opens a selectable information card. Move the pointer into the card to select text or click Copy information to place the complete card text on the clipboard.
 - Decay labels (including reported branching percentages when available) sit slightly above and parallel to each connection, with size and offset scaled by link thickness; node labels scale with node diameter.
