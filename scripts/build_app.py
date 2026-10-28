@@ -1,4 +1,4 @@
-"""Download current IAEA data and package it inside the native desktop build."""
+"""Download current IAEA data and create native desktop packages."""
 from __future__ import annotations
 
 import os
@@ -14,6 +14,9 @@ from core.iaea_importer import refresh_livechart_database
 
 
 def main() -> int:
+    if sys.platform not in {"win32", "darwin", "linux"}:
+        raise SystemExit(f"Unsupported packaging platform: {sys.platform}")
+
     data_dir = ROOT / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     database = data_dir / "nuclides.sqlite3"
@@ -25,12 +28,34 @@ def main() -> int:
 
     separator = os.pathsep  # ';' on Windows, ':' on macOS/Linux
     data_argument = f"{database}{separator}data"
+
+    # Windows gets a single self-contained executable. macOS keeps the
+    # standard .app bundle layout; the CI workflow distributes it as a ZIP.
+    if sys.platform == "win32":
+        packaging_options = ["--onefile", "--windowed"]
+    elif sys.platform == "darwin":
+        packaging_options = [
+            "--onedir",
+            "--windowed",
+            "--osx-bundle-identifier",
+            "com.uppppdate.nucleaview",
+        ]
+    else:
+        packaging_options = ["--onefile"]
+
     command = [
-        sys.executable, "-m", "PyInstaller",
-        "--noconfirm", "--clean", "--windowed",
-        "--name", "Nucleaview",
-        "--paths", str(ROOT),
-        "--add-data", data_argument,
+        sys.executable,
+        "-m",
+        "PyInstaller",
+        "--noconfirm",
+        "--clean",
+        "--name",
+        "Nucleaview",
+        "--paths",
+        str(ROOT),
+        "--add-data",
+        data_argument,
+        *packaging_options,
         str(ROOT / "main.py"),
     ]
     return subprocess.run(command, cwd=ROOT, check=False).returncode
