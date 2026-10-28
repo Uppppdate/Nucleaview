@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import (
     QApplication,
     QComboBox,
     QDialog,
+    QGraphicsItem,
     QGraphicsRectItem,
     QGraphicsScene,
     QGraphicsSimpleTextItem,
@@ -148,7 +149,7 @@ class _NuclideChartView(QGraphicsView):
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
         self.setViewportUpdateMode(QGraphicsView.BoundingRectViewportUpdate)
-        self.setBackgroundBrush(QBrush(QColor("#17212b")))
+        self.setBackgroundBrush(QBrush(QColor("#f5f7fa")))
         self.viewport().setCursor(Qt.OpenHandCursor)
 
     def wheelEvent(self, event):
@@ -157,7 +158,8 @@ class _NuclideChartView(QGraphicsView):
             event.ignore()
             return
         scale = self.transform().m11()
-        factor = 1.18 if delta > 0 else 1 / 1.18
+        # Use a fine 5% step, matching the main graph's gentle zoom.
+        factor = 1.05 if delta > 0 else 1 / 1.05
         if scale * factor > 8.0:
             factor = 8.0 / max(scale, 0.001)
         elif scale * factor < 0.06:
@@ -314,18 +316,24 @@ class NuclideChartDialog(QDialog):
             self.scene.addItem(cell)
             self.cells[_normalise_name(getattr(nuclide, "name", ""))] = cell
 
+        # Axis values ignore chart scaling so they remain legible when the
+        # entire nuclide map is first fitted into the window.
         axis_font = QFont("Arial")
-        axis_font.setPointSizeF(8.0)
+        axis_font.setPointSizeF(11.0)
+        axis_font.setBold(True)
+        axis_color = QBrush(QColor("#263746"))
         for z in range(10, self.max_z + 1, 10):
             item = QGraphicsSimpleTextItem(f"Z={z}")
-            item.setBrush(QBrush(QColor("#f2f5f8")))
+            item.setBrush(axis_color)
             item.setFont(axis_font)
+            item.setFlag(QGraphicsItem.ItemIgnoresTransformations, True)
             item.setPos(-62, (self.max_z - z) * CELL_SIZE + 2)
             self.scene.addItem(item)
         for n in range(0, self.max_n + 1, 10):
             item = QGraphicsSimpleTextItem(f"N={n}")
-            item.setBrush(QBrush(QColor("#f2f5f8")))
+            item.setBrush(axis_color)
             item.setFont(axis_font)
+            item.setFlag(QGraphicsItem.ItemIgnoresTransformations, True)
             item.setPos(n * CELL_SIZE - 10, max_y + 3)
             self.scene.addItem(item)
 
