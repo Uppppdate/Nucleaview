@@ -42,3 +42,18 @@ def test_beta_first_mode_does_not_invent_a_missing_daughter(tmp_path):
     assert tree["name"] == "Li-7"
     assert tree["children"] == []
     assert tree["status"] == "no_supported_decay_data"
+
+
+def test_alpha_branch_resolves_daughter_from_z_n(tmp_path):
+    alpha_csv = """z,n,symbol,half_life,unit_hl,half_life_sec,decay_1,decay_1_%,decay_2,decay_2_%,decay_3,decay_3_%
+90,144,Th,24.1,d,2082240,B-,100,,,,
+92,146,U,4.468e9,Y,1.409e17,A,100,,,,
+"""
+    database = tmp_path / "alpha.sqlite3"
+    import_csv_to_sqlite(alpha_csv, database)
+    nuclides = load_nuclides(database)
+    tree = build_decay_tree(nuclides, "U-238", "Alpha")
+    assert len(tree["children"]) == 1
+    assert tree["children"][0]["name"] == "Th-234"
+    assert tree["children"][0]["mode"] == "A"
+    assert tree["children"][0]["branching_pct"] == "100"
