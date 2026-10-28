@@ -52,9 +52,17 @@ The Nuclide Chart button opens a map of every nuclide in the locally loaded IAEA
 
 This first chart covers the current ground-state table, not every excited or metastable nuclear level shown by the full IAEA LiveChart. Those levels require additional API queries and a broader data model. Data source: [IAEA LiveChart of Nuclides](https://nds.iaea.org/relnsd/vcharthtml/VChartHTML.html); Nucleaview is not endorsed by the IAEA.
 
-## Desktop distribution
+## Desktop distribution and alpha releases
 
-End users should not need to install Python or pip packages: build a native package for each operating system. The GitHub Actions workflow .github/workflows/build.yml builds a Windows artifact on Windows and a macOS artifact on macOS when manually dispatched or when a v* tag is pushed. Native binaries are OS-specific; a Windows binary is not a macOS binary.
+GitHub Actions builds native packages on Windows and macOS, runs the test suite on both systems, and bundles the current IAEA ground-state database so the app works offline immediately after installation.
+
+- **Windows:** `Nucleaview.exe` is a single self-contained executable. It includes the Python runtime, app dependencies, and the nuclide database.
+- **macOS:** `Nucleaview-macos.zip` contains `Nucleaview.app`, the standard macOS application bundle. Unzip it and move the app to Applications. macOS builds are currently unsigned and not notarized, so Gatekeeper may show a security warning on first launch.
+- **Integrity:** alpha releases include `SHA256SUMS.txt` to verify the downloaded files.
+
+Open a pull request into `dev` or `main` to run tests and native builds. Pushing a version tag such as `v0.1.0-alpha.1` runs the same checks and creates a GitHub prerelease containing the Windows executable, macOS app archive, and checksums. Platform packages are different binaries; the Windows executable will not run on macOS.
+
+For a clean Git history, the built binaries are published as GitHub Release assets rather than committed into the source tree. They are still attached to this repository's release page for users to download.
 
 ## Scientific scope
 
