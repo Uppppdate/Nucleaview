@@ -31,6 +31,18 @@ Then choose the repository .venv interpreter in VS Code and run:
 
 Run tests with python -m pytest. To create a native package locally (requires network access to retrieve the latest dataset and PyInstaller installed in the development environment), run python scripts/build_app.py.
 
+## Interactive graph controls
+
+The graph canvas has a right-hand Graph Settings panel:
+- Link length controls horizontal spacing between decay generations.
+- Link thickness controls the rendered edge width.
+- Node size changes each nuclide circle and its centred label.
+- Mouse wheel zooms around the pointer; holding the left mouse button and dragging pans the graph.
+- Hovering over a node opens a selectable information card. Move the pointer into the card to select text or click Copy information to place the complete card text on the clipboard.
+- Decay labels (including a reported branch percentage when available) rotate along each connection line.
+
+These graph settings currently apply to the active session. Changing layout settings redraws the current graph and fits it to the viewport.
+
 ## Desktop distribution
 
 End users should not need to install Python or pip packages: build a native package for each operating system. The GitHub Actions workflow .github/workflows/build.yml builds a Windows artifact on Windows and a macOS artifact on macOS when manually dispatched or when a v* tag is pushed. Native binaries are OS-specific; a Windows binary is not a macOS binary.
