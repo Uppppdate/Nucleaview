@@ -25,6 +25,7 @@ from PyQt5.QtWidgets import (
 from core.decay_logic import build_decay_tree
 from gui.data_worker import DataLoadWorker
 from gui.graph_view import GraphView
+from gui.nuclide_chart import NuclideChartDialog
 
 
 class MainWindow(QMainWindow):
@@ -58,10 +59,11 @@ class MainWindow(QMainWindow):
         self.load_button = QPushButton("Load")
         self.update_button = QPushButton("Update Data")
         self.gif_button = QPushButton("Save GIF")
+        self.chart_button = QPushButton("Nuclide Chart")
         for widget in (
             QLabel("Nuclide:"), self.iso_input, QLabel("First decay:"),
             self.decay_input, self.build_button, self.clear_button,
-            self.save_button, self.load_button, self.gif_button, self.update_button,
+            self.save_button, self.load_button, self.gif_button, self.chart_button, self.update_button,
         ):
             top.addWidget(widget)
         root.addLayout(top)
@@ -77,12 +79,14 @@ class MainWindow(QMainWindow):
         root.addWidget(self.status_label)
 
         self.build_button.setEnabled(False)
+        self.chart_button.setEnabled(False)
         self.build_button.clicked.connect(self.on_build)
         self.clear_button.clicked.connect(self.on_clear)
         self.save_button.clicked.connect(self.on_save)
         self.load_button.clicked.connect(self.on_load)
         self.update_button.clicked.connect(self.on_update_data)
         self.gif_button.clicked.connect(self.on_export_gif)
+        self.chart_button.clicked.connect(self.on_open_nuclide_chart)
         self.iso_input.returnPressed.connect(self.on_build)
 
         self._start_data_load(force_refresh=False)
@@ -181,6 +185,7 @@ class MainWindow(QMainWindow):
     def _on_data_loaded(self, nuclides, path: str, count: int) -> None:
         self.nuclides = nuclides
         self.database_path = path
+        self.chart_button.setEnabled(True)
         self.build_button.setEnabled(True)
         self.status_label.setText(
             f"Ready: {count:,} nuclides loaded. Local database: {path}"
@@ -189,6 +194,7 @@ class MainWindow(QMainWindow):
     def _on_data_failed(self, message: str) -> None:
         if self.nuclides:
             self.build_button.setEnabled(True)
+            self.chart_button.setEnabled(True)
             self.status_label.setText(
                 "Data update failed; the previously loaded local database is still available."
             )
@@ -205,6 +211,18 @@ class MainWindow(QMainWindow):
 
     def on_update_data(self) -> None:
         self._start_data_load(force_refresh=True)
+
+    def on_open_nuclide_chart(self) -> None:
+        if not self.nuclides:
+            QMessageBox.information(self, "Nuclide Data", "Load nuclide data before opening the chart.")
+            return
+        dialog = NuclideChartDialog(self.nuclides, self)
+        dialog.build_requested.connect(self._build_from_chart)
+        dialog.exec_()
+
+    def _build_from_chart(self, name: str) -> None:
+        self.iso_input.setText(name)
+        self.on_build()
 
     def on_build(self) -> None:
         name = self.iso_input.text().strip()
