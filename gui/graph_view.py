@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QBrush, QFont, QPen
+from PyQt5.QtGui import QBrush, QFont, QPainter, QPen
 from PyQt5.QtWidgets import (
     QGraphicsEllipseItem, QGraphicsLineItem, QGraphicsScene,
     QGraphicsTextItem, QGraphicsView,
@@ -37,7 +37,7 @@ class GraphView(QGraphicsView):
         self.edge_length = 140
         self.node_radius = 31
         self.vertical_spacing = 95
-        self.setRenderHint(self.renderHints())
+        self.setRenderHint(QPainter.Antialiasing, True)
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
@@ -55,9 +55,7 @@ class GraphView(QGraphicsView):
         positions = {}
         leaf_index = [0]
         self._compute_positions(tree, 0, positions, leaf_index)
-        self.scene.setSceneRect(-100, -100, 1000, 1000)
 
-        # Draw edges first so that all lines are behind nodes.
         self._add_edges(tree, positions)
         self._add_nodes(tree, positions)
         bounds = self.scene.itemsBoundingRect().adjusted(-80, -80, 80, 80)
