@@ -16,7 +16,7 @@ jobs:
             artifact: Nucleaview-windows
           - os: macos-latest
             artifact: Nucleaview-macos
-    runs-on: \${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,6 +31,6 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --name Nucleaview --paths . main.py
       - uses: actions/upload-artifact@v4
         with:
-          name: \${{ matrix.artifact }}
-          path: dist/Nucleaview/**
+          name: ${{ matrix.artifact }}
+          path: dist/**
           if-no-files-found: error
