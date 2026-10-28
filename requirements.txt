@@ -1,4 +1,3 @@
 PyQt5>=5.15
-imageio
 numpy
 Pillow>=10.0
