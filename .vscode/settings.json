@@ -1,0 +1,8 @@
+{
+  "python.terminal.activateEnvironment": true,
+  "python-envs.workspaceSearchPaths": [".venv"],
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true
+  }
+}
