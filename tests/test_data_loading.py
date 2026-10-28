@@ -57,3 +57,18 @@ def test_alpha_branch_resolves_daughter_from_z_n(tmp_path):
     assert tree["children"][0]["name"] == "Th-234"
     assert tree["children"][0]["mode"] == "A"
     assert tree["children"][0]["branching_pct"] == "100"
+
+
+def test_beta_plus_mode_resolves_daughter_from_z_n(tmp_path):
+    beta_plus_csv = """z,n,symbol,half_life,unit_hl,half_life_sec,decay_1,decay_1_%,decay_2,decay_2_%,decay_3,decay_3_%
+4,5,Be,1.0,s,1.0,B+,100,,,,
+3,6,Li,STABLE,, ,S,100,,,,
+"""
+    database = tmp_path / "beta_plus.sqlite3"
+    import_csv_to_sqlite(beta_plus_csv, database)
+    nuclides = load_nuclides(database)
+    tree = build_decay_tree(nuclides, "Be-9", "Beta+")
+    assert len(tree["children"]) == 1
+    assert tree["children"][0]["name"] == "Li-9"
+    assert tree["children"][0]["mode"] == "B+"
+    assert tree["children"][0]["branching_pct"] == "100"
