@@ -6,7 +6,7 @@ Nucleaview obtains the complete ground-state table from the official IAEA LiveCh
 - Request: https://nds.iaea.org/relnsd/v1/data?fields=ground_states&nuclides=all
 - API group: ground_states
 
-The first application launch downloads the source CSV and imports it into a local SQLite cache. Subsequent launches use the cache, so the graph builder does not need a network connection after the data has been downloaded. To refresh the data manually, run:
+During development, the first launch downloads the source CSV and imports it into a local SQLite cache. Subsequent launches use the cache. Native builds created by scripts/build_app.py bundle a generated SQLite database into the app, allowing end users to start offline. To refresh the data manually, run:
 
     python scripts/update_nuclide_database.py
 
