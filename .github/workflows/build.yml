@@ -1,0 +1,39 @@
+name: Build desktop application
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, loadingdata]
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: Nucleaview-windows
+          - os: macos-latest
+            artifact: Nucleaview-macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt pyinstaller
+      - name: Run tests
+        run: |
+          python -m pytest
+      - name: Download the current data and build the desktop app
+        run: |
+          python scripts/build_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/**
+          if-no-files-found: error
