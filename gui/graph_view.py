@@ -68,6 +68,12 @@ class _NuclideInfoPopup(QFrame):
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         self.copy_button = QPushButton("Copy information")
+        self.copy_button.setStyleSheet(
+            "QPushButton { color: #ffffff; background-color: #344454; "
+            "border: 1px solid #8fa3b8; border-radius: 4px; padding: 4px 10px; }"
+            "QPushButton:hover { background-color: #42566a; }"
+            "QPushButton:pressed { background-color: #273644; }"
+        )
         self.copy_button.clicked.connect(self.copy_information)
         buttons.addWidget(self.copy_button)
         layout.addLayout(buttons)
@@ -323,7 +329,11 @@ class GraphView(QGraphicsView):
         self.nodes[node_id] = item
 
         label = QGraphicsTextItem(node.get("name", "Unknown"))
-        label.setFont(QFont("Arial", 9))
+        # Keep the nuclide name readable while scaling it with the node diameter.
+        node_font_size = max(10.0, min(13.5, 10.0 + (self.node_diameter - 36) * 0.0875))
+        node_font = QFont("Arial")
+        node_font.setPointSizeF(node_font_size)
+        label.setFont(node_font)
         label.setDefaultTextColor(Qt.white)
         label.setTextWidth(max(26, self.node_diameter - 6))
         option = QTextOption()
@@ -369,7 +379,11 @@ class GraphView(QGraphicsView):
                 edge_label = None
                 if label_text:
                     edge_label = QGraphicsTextItem(label_text)
-                    edge_label.setFont(QFont("Arial", 8))
+                    # Thicker decay links get a larger label and more clearance from the line.
+                    edge_font_size = max(10.0, min(14.0, 10.0 + self.edge_width * 0.5))
+                    edge_font = QFont("Arial")
+                    edge_font.setPointSizeF(edge_font_size)
+                    edge_label.setFont(edge_font)
                     edge_label.setDefaultTextColor(Qt.darkRed)
                     rect = edge_label.boundingRect()
                     midpoint = QPointF((start.x() + end.x()) / 2, (start.y() + end.y()) / 2)
@@ -380,9 +394,15 @@ class GraphView(QGraphicsView):
                     elif angle < -90:
                         angle += 180
                     edge_label.setRotation(angle)
+                    # Offset along the text's upper normal so the label follows the line
+                    # direction without sitting directly on top of the stroke.
+                    clearance = self.edge_width * 0.75 + edge_font_size * 0.65
+                    angle_radians = math.radians(angle)
+                    offset_x = math.sin(angle_radians) * clearance
+                    offset_y = -math.cos(angle_radians) * clearance
                     edge_label.setPos(
-                        midpoint.x() - rect.center().x(),
-                        midpoint.y() - rect.center().y(),
+                        midpoint.x() - rect.center().x() + offset_x,
+                        midpoint.y() - rect.center().y() + offset_y,
                     )
                     edge_label.setZValue(1)
                     edge_label.setAcceptedMouseButtons(Qt.NoButton)
