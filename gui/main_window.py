@@ -5,8 +5,20 @@ import json
 from pathlib import Path
 
 from PyQt5.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-    QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
 )
 
 from core.decay_logic import build_decay_tree
@@ -18,7 +30,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Nucleaview — Radioactive Decay Explorer")
-        self.resize(1250, 760)
+        self.resize(1320, 790)
         self.nuclides = {}
         self.database_path = ""
         self._data_worker = None
@@ -52,15 +64,17 @@ class MainWindow(QMainWindow):
             top.addWidget(widget)
         root.addLayout(top)
 
+        workspace = QHBoxLayout()
         self.graph_view = GraphView()
-        root.addWidget(self.graph_view, stretch=1)
+        workspace.addWidget(self.graph_view, stretch=1)
+        workspace.addWidget(self._create_graph_settings_panel(), stretch=0)
+        root.addLayout(workspace, stretch=1)
+
         self.status_label = QLabel("Preparing local nuclide database…")
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
 
         self.build_button.setEnabled(False)
-        self.graph_view.node_selected.connect(self.show_nuclide_info)
-
         self.build_button.clicked.connect(self.on_build)
         self.clear_button.clicked.connect(self.on_clear)
         self.save_button.clicked.connect(self.on_save)
@@ -69,6 +83,68 @@ class MainWindow(QMainWindow):
         self.iso_input.returnPressed.connect(self.on_build)
 
         self._start_data_load(force_refresh=False)
+
+    def _create_graph_settings_panel(self) -> QWidget:
+        panel = QFrame()
+        panel.setFrameShape(QFrame.StyledPanel)
+        panel.setMinimumWidth(230)
+        panel.setMaximumWidth(285)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(10)
+
+        title = QLabel("Graph Settings")
+        title.setStyleSheet("font-size: 15px; font-weight: bold;")
+        layout.addWidget(title)
+
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignLeft) if False else None
+
+        self.edge_length_input = QSpinBox()
+        self.edge_length_input.setRange(90, 300)
+        self.edge_length_input.setSingleStep(10)
+        self.edge_length_input.setSuffix(" px")
+        self.edge_length_input.setValue(self.graph_view.edge_length)
+        form.addRow("Link length:", self.edge_length_input)
+
+        self.edge_width_input = QDoubleSpinBox()
+        self.edge_width_input.setRange(0.5, 8.0)
+        self.edge_width_input.setSingleStep(0.5)
+        self.edge_width_input.setDecimals(1)
+        self.edge_width_input.setSuffix(" px")
+        self.edge_width_input.setValue(self.graph_view.edge_width)
+        form.addRow("Link thickness:", self.edge_width_input)
+
+        self.node_size_input = QSpinBox()
+        self.node_size_input.setRange(36, 76)
+        self.node_size_input.setSingleStep(2)
+        self.node_size_input.setSuffix(" px")
+        self.node_size_input.setValue(self.graph_view.node_diameter)
+        form.addRow("Node size:", self.node_size_input)
+        layout.addLayout(form)
+
+        help_label = QLabel(
+            "Navigation\n"
+            "• Mouse wheel: zoom in / out\n"
+            "• Hold left mouse button and drag: move the graph\n"
+            "• Hover over a node: view nuclide data\n"
+            "• Use Copy information in the popup to copy its text"
+        )
+        help_label.setWordWrap(True)
+        layout.addWidget(help_label)
+        layout.addStretch(1)
+
+        self.edge_length_input.valueChanged.connect(self._apply_graph_settings)
+        self.edge_width_input.valueChanged.connect(self._apply_graph_settings)
+        self.node_size_input.valueChanged.connect(self._apply_graph_settings)
+        return panel
+
+    def _apply_graph_settings(self, *_args) -> None:
+        self.graph_view.set_graph_settings(
+            edge_length=self.edge_length_input.value(),
+            edge_width=self.edge_width_input.value(),
+            node_diameter=self.node_size_input.value(),
+        )
 
     def _start_data_load(self, *, force_refresh: bool) -> None:
         if self._data_worker is not None and self._data_worker.isRunning():
@@ -136,30 +212,6 @@ class MainWindow(QMainWindow):
     def on_clear(self) -> None:
         self.graph_view.clear_graph()
         self.instruction.show()
-
-    def show_nuclide_info(self, node: dict) -> None:
-        info = node.get("nuclide_info", {})
-        name = node.get("name", "Unknown")
-        lines = [name]
-        if info:
-            lines.extend([
-                f"Atomic number Z: {info.get('Z', 'unknown')}",
-                f"Neutron number N: {info.get('N', 'unknown')}",
-                f"Mass number A: {info.get('A', 'unknown')}",
-                f"Stable: {'Yes' if info.get('stable') else 'No / not evaluated as stable'}",
-                f"Half-life: {info.get('half_life') or 'not reported'} {info.get('half_life_unit', '')}".strip(),
-            ])
-            seconds = info.get("half_life_seconds")
-            if seconds:
-                lines.append(f"Half-life (seconds): {seconds}")
-        lines.append(f"Tree status: {node.get('status', 'unknown')}")
-        mode = node.get("mode")
-        if mode:
-            lines.append(f"Incoming decay: {mode}")
-        branch = node.get("branching_pct")
-        if branch:
-            lines.append(f"Reported branching: {branch}%")
-        QMessageBox.information(self, f"Nuclide: {name}", "\n".join(lines))
 
     def on_save(self) -> None:
         tree = self.graph_view.current_tree
