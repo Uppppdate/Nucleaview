@@ -207,8 +207,11 @@ def import_csv_to_sqlite(
                 metadata.items(),
             )
             connection.commit()
+        connection.close()
         temporary.replace(target)
     except Exception:
+        if 'connection' in locals():
+            connection.close()
         if temporary.exists():
             temporary.unlink()
         raise
