@@ -1,10 +1,22 @@
-"""Interactive decay graph with zooming, panning and a copyable hover card."""
+"""Interactive decay graph with animation, GIF export, zoom/pan and hover details."""
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
-from PyQt5.QtCore import QPoint, QPointF, QTimer, Qt, pyqtSignal
-from PyQt5.QtGui import QBrush, QCursor, QFont, QPainter, QPen, QTextOption
+import imageio.v2 as imageio
+import numpy as np
+from PyQt5.QtCore import QElapsedTimer, QPoint, QPointF, QTimer, Qt, pyqtSignal
+from PyQt5.QtGui import (
+    QBrush,
+    QColor,
+    QCursor,
+    QFont,
+    QImage,
+    QPainter,
+    QPen,
+    QTextOption,
+)
 from PyQt5.QtWidgets import (
     QApplication,
     QFrame,
@@ -16,6 +28,7 @@ from PyQt5.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
+    QProgressDialog,
     QPushButton,
     QVBoxLayout,
 )
@@ -129,9 +142,14 @@ class _NuclideNodeItem(QGraphicsEllipseItem):
 
 
 class GraphView(QGraphicsView):
-    """Graphics canvas: mouse wheel zooms; left-drag pans anywhere on the canvas."""
+    """Canvas with gently stepped zoom, animated graph drawing and GIF export."""
 
     node_hovered = pyqtSignal(object, object)
+    ANIMATION_TICK_MS = 16
+    GIF_WIDTH = 1200
+    GIF_HEIGHT = 800
+    GIF_MAX_FRAMES = 240
+    GIF_HOLD_MS = 600
 
     def __init__(self):
         super().__init__()
@@ -145,6 +163,17 @@ class GraphView(QGraphicsView):
         self.node_diameter = 62
         self.node_radius = self.node_diameter / 2
         self.vertical_spacing = 105
+        self.animation_speed_ms = 300
+
+        self._node_visuals = []
+        self._edge_visuals = []
+        self._max_depth = 0
+        self._animation_total_ms = 0
+        self._animation_clock = QElapsedTimer()
+        self._animation_timer = QTimer(self)
+        self._animation_timer.setInterval(self.ANIMATION_TICK_MS)
+        self._animation_timer.timeout.connect(self._advance_animation)
+        self._animation_active = False
 
         self._panning = False
         self._last_pan_pos = QPoint()
@@ -161,7 +190,6 @@ class GraphView(QGraphicsView):
         self._hide_timer.setSingleShot(True)
         self._hide_timer.setInterval(450)
         self._hide_timer.timeout.connect(self._hide_popup_if_pointer_is_outside)
-
         self.node_hovered.connect(self._on_node_hovered)
 
     def set_graph_settings(
@@ -180,40 +208,69 @@ class GraphView(QGraphicsView):
             self.node_radius = self.node_diameter / 2
         self.vertical_spacing = max(95, self.node_diameter + 24)
         if self.current_tree is not None:
-            self.draw_tree(self.current_tree)
+            self.draw_tree(self.current_tree, animate=False)
+
+    def set_animation_speed(self, milliseconds_per_generation: int) -> None:
+        self.animation_speed_ms = max(100, min(1500, int(milliseconds_per_generation)))
 
     def clear_graph(self):
+        self._animation_timer.stop()
+        self._animation_active = False
         self._hide_timer.stop()
         self._popup.hide()
         self.scene.clear()
         self.nodes.clear()
+        self._node_visuals.clear()
+        self._edge_visuals.clear()
         self.current_tree = None
+        self._max_depth = 0
+        self._animation_total_ms = 0
 
-    def draw_tree(self, tree):
+    def draw_tree(self, tree, *, animate: bool = True):
+        self._animation_timer.stop()
+        self._animation_active = False
         self._hide_timer.stop()
         self._popup.hide()
         self.scene.clear()
         self.nodes.clear()
+        self._node_visuals.clear()
+        self._edge_visuals.clear()
         self.current_tree = tree
+
         counter = [0]
         self._ensure_ids(tree, counter)
         positions = {}
         leaf_index = [0]
         self._compute_positions(tree, 0, positions, leaf_index)
+        self._max_depth = self._tree_depth(tree)
 
-        # Edges are drawn first, so the circular nodes always sit on top.
-        self._add_edges(tree, positions)
-        self._add_nodes(tree, positions)
+        # Edges are created first so circles and their labels stay in front.
+        self._add_edges(tree, positions, depth=0)
+        self._add_nodes(tree, positions, depth=0)
+
         bounds = self.scene.itemsBoundingRect().adjusted(-70, -70, 70, 70)
         if bounds.isNull() or not bounds.isValid():
             bounds = self.scene.sceneRect()
-        # Keep generous empty space around the graph so the scroll bars have
-        # room to move it even when fitInView initially scales it to the viewport.
         pan_margin = max(1000, self.edge_length * 8)
         self.scene.setSceneRect(
             bounds.adjusted(-pan_margin, -pan_margin, pan_margin, pan_margin)
         )
         self.fitInView(bounds, Qt.KeepAspectRatio)
+
+        self._animation_total_ms = max(1, (self._max_depth + 1) * self.animation_speed_ms)
+        if animate:
+            self.start_animation()
+        else:
+            self._set_animation_progress(self._animation_total_ms)
+
+    def start_animation(self) -> None:
+        if self.current_tree is None:
+            return
+        self._animation_timer.stop()
+        self._animation_active = True
+        self._set_animation_progress(0)
+        self._animation_clock.start()
+        self._animation_timer.start()
 
     def fit_graph(self) -> None:
         if self.current_tree is None:
@@ -227,6 +284,12 @@ class GraphView(QGraphicsView):
             node["_id"] = counter[0]
         for child in node.get("children", []):
             self._ensure_ids(child, counter)
+
+    def _tree_depth(self, node, depth=0):
+        children = node.get("children", [])
+        if not children:
+            return depth
+        return max(self._tree_depth(child, depth + 1) for child in children)
 
     def _compute_positions(self, node, depth, positions, leaf_index):
         children = node.get("children", [])
@@ -242,7 +305,7 @@ class GraphView(QGraphicsView):
         positions[node["_id"]] = (depth * self.edge_length, y)
         return y
 
-    def _add_nodes(self, node, positions):
+    def _add_nodes(self, node, positions, depth):
         node_id = node["_id"]
         x, y = positions[node_id]
         item = _NuclideNodeItem(x, y, self.node_radius, node, self)
@@ -263,10 +326,15 @@ class GraphView(QGraphicsView):
         label.setAcceptHoverEvents(False)
         self.scene.addItem(label)
 
+        self._node_visuals.append({
+            "item": item,
+            "label": label,
+            "depth": depth,
+        })
         for child in node.get("children", []):
-            self._add_nodes(child, positions)
+            self._add_nodes(child, positions, depth + 1)
 
-    def _add_edges(self, node, positions):
+    def _add_edges(self, node, positions, depth):
         parent_id = node["_id"]
         x1, y1 = positions[parent_id]
         for child in node.get("children", []):
@@ -274,46 +342,193 @@ class GraphView(QGraphicsView):
             x2, y2 = positions[child_id]
             dx, dy = x2 - x1, y2 - y1
             distance = math.hypot(dx, dy)
-            if distance <= 0:
-                self._add_edges(child, positions)
-                continue
-            ux, uy = dx / distance, dy / distance
-            # End lines at the node boundaries instead of passing through circles.
-            margin = min(self.node_radius, distance * 0.35)
-            start = QPointF(x1 + ux * margin, y1 + uy * margin)
-            end = QPointF(x2 - ux * margin, y2 - uy * margin)
+            if distance > 0:
+                ux, uy = dx / distance, dy / distance
+                margin = min(self.node_radius, distance * 0.35)
+                start = QPointF(x1 + ux * margin, y1 + uy * margin)
+                end = QPointF(x2 - ux * margin, y2 - uy * margin)
 
-            line = QGraphicsLineItem(start.x(), start.y(), end.x(), end.y())
-            line.setPen(QPen(Qt.gray, self.edge_width, Qt.SolidLine, Qt.RoundCap))
-            line.setZValue(0)
-            self.scene.addItem(line)
+                line = QGraphicsLineItem(start.x(), start.y(), start.x(), start.y())
+                line.setPen(QPen(Qt.gray, self.edge_width, Qt.SolidLine, Qt.RoundCap))
+                line.setZValue(0)
+                self.scene.addItem(line)
 
-            mode = child.get("mode", "")
-            pct = child.get("branching_pct", "")
-            label_text = f"{mode} {str(pct) + '%' if pct else ''}".strip()
-            if label_text:
-                label = QGraphicsTextItem(label_text)
-                label.setFont(QFont("Arial", 8))
-                label.setDefaultTextColor(Qt.darkRed)
-                rect = label.boundingRect()
-                midpoint = QPointF((start.x() + end.x()) / 2, (start.y() + end.y()) / 2)
-                label.setTransformOriginPoint(rect.center())
-                angle = math.degrees(math.atan2(end.y() - start.y(), end.x() - start.x()))
-                if angle > 90:
-                    angle -= 180
-                elif angle < -90:
-                    angle += 180
-                label.setRotation(angle)
-                label.setPos(midpoint.x() - rect.center().x(), midpoint.y() - rect.center().y())
-                label.setZValue(1)
-                label.setAcceptedMouseButtons(Qt.NoButton)
-                label.setAcceptHoverEvents(False)
-                self.scene.addItem(label)
-            self._add_edges(child, positions)
+                mode = child.get("mode", "")
+                pct = child.get("branching_pct", "")
+                label_text = f"{mode} {str(pct) + '%' if pct else ''}".strip()
+                edge_label = None
+                if label_text:
+                    edge_label = QGraphicsTextItem(label_text)
+                    edge_label.setFont(QFont("Arial", 8))
+                    edge_label.setDefaultTextColor(Qt.darkRed)
+                    rect = edge_label.boundingRect()
+                    midpoint = QPointF((start.x() + end.x()) / 2, (start.y() + end.y()) / 2)
+                    edge_label.setTransformOriginPoint(rect.center())
+                    angle = math.degrees(math.atan2(end.y() - start.y(), end.x() - start.x()))
+                    if angle > 90:
+                        angle -= 180
+                    elif angle < -90:
+                        angle += 180
+                    edge_label.setRotation(angle)
+                    edge_label.setPos(
+                        midpoint.x() - rect.center().x(),
+                        midpoint.y() - rect.center().y(),
+                    )
+                    edge_label.setZValue(1)
+                    edge_label.setAcceptedMouseButtons(Qt.NoButton)
+                    edge_label.setAcceptHoverEvents(False)
+                    self.scene.addItem(edge_label)
+
+                self._edge_visuals.append({
+                    "line": line,
+                    "start": start,
+                    "end": end,
+                    "depth": depth + 1,
+                    "label": edge_label,
+                })
+            self._add_edges(child, positions, depth + 1)
+
+    def _set_animation_progress(self, elapsed_ms: int) -> None:
+        speed = max(100, self.animation_speed_ms)
+        elapsed_ms = max(0, min(int(elapsed_ms), self._animation_total_ms))
+        root_progress = min(1.0, elapsed_ms / speed)
+        for visual in self._node_visuals:
+            depth = visual["depth"]
+            if depth == 0:
+                progress = root_progress
+            else:
+                # Each generation starts after its incoming edge has grown.
+                node_start = (depth + 0.65) * speed
+                progress = min(1.0, max(0.0, (elapsed_ms - node_start) / (0.35 * speed)))
+            visual["item"].setScale(max(0.001, progress))
+            visual["item"].setOpacity(progress)
+            visual["label"].setOpacity(progress)
+
+        for visual in self._edge_visuals:
+            depth = visual["depth"]
+            edge_start = depth * speed
+            edge_duration = 0.65 * speed
+            progress = min(1.0, max(0.0, (elapsed_ms - edge_start) / edge_duration))
+            start, end = visual["start"], visual["end"]
+            current_x = start.x() + (end.x() - start.x()) * progress
+            current_y = start.y() + (end.y() - start.y()) * progress
+            visual["line"].setLine(start.x(), start.y(), current_x, current_y)
+            if visual["label"] is not None:
+                visual["label"].setOpacity(
+                    min(1.0, max(0.0, (progress - 0.55) / 0.45))
+                )
+
+    def _advance_animation(self):
+        if not self._animation_active:
+            self._animation_timer.stop()
+            return
+        elapsed = self._animation_clock.elapsed()
+        self._set_animation_progress(elapsed)
+        if elapsed >= self._animation_total_ms:
+            self._set_animation_progress(self._animation_total_ms)
+            self._animation_timer.stop()
+            self._animation_active = False
+
+    def export_gif(self, path: str) -> int:
+        """Render the current tree's reveal animation to an animated GIF.
+
+        Returns the number of frames written. Raises RuntimeError if cancelled.
+        """
+        if self.current_tree is None:
+            raise ValueError("Build or load a decay tree before exporting a GIF.")
+
+        bounds = self.scene.itemsBoundingRect().adjusted(-70, -70, 70, 70)
+        if bounds.isNull() or not bounds.isValid():
+            raise ValueError("The current graph has no renderable content.")
+
+        total_ms = max(1, self._animation_total_ms)
+        interval_ms = max(80, math.ceil(total_ms / self.GIF_MAX_FRAMES / 10) * 10)
+        times = list(range(0, total_ms + 1, interval_ms))
+        if not times or times[-1] != total_ms:
+            times.append(total_ms)
+        hold_frames = max(1, math.ceil(self.GIF_HOLD_MS / interval_ms))
+        frame_count = len(times) + hold_frames
+
+        self._hide_timer.stop()
+        self._popup.hide()
+        progress = QProgressDialog("Rendering animation frames…", "Cancel", 0, frame_count, self)
+        progress.setWindowTitle("Export animated GIF")
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.show()
+        QApplication.processEvents()
+
+        writer = None
+        frames_written = 0
+        try:
+            writer = imageio.get_writer(
+                path,
+                mode="I",
+                duration=interval_ms / 1000.0,
+                loop=0,
+            )
+            for index, timestamp in enumerate(times):
+                if progress.wasCanceled():
+                    raise RuntimeError("GIF export was cancelled.")
+                self._set_animation_progress(timestamp)
+                QApplication.processEvents()
+                frame = self._render_frame(bounds)
+                writer.append_data(frame)
+                frames_written += 1
+                progress.setValue(index + 1)
+                QApplication.processEvents()
+
+            # Hold on the fully built graph briefly at the end of the GIF.
+            self._set_animation_progress(total_ms)
+            final_frame = self._render_frame(bounds)
+            for hold_index in range(hold_frames):
+                if progress.wasCanceled():
+                    raise RuntimeError("GIF export was cancelled.")
+                writer.append_data(final_frame)
+                frames_written += 1
+                progress.setValue(len(times) + hold_index + 1)
+                QApplication.processEvents()
+        except Exception:
+            if writer is not None:
+                writer.close()
+                writer = None
+            try:
+                Path(path).unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        finally:
+            if writer is not None:
+                writer.close()
+            progress.close()
+
+        # Return the live canvas to the current animation position (or final state).
+        if self._animation_active and self._animation_clock.isValid():
+            self._set_animation_progress(self._animation_clock.elapsed())
+        else:
+            self._set_animation_progress(self._animation_total_ms)
+        return frames_written
+
+    def _render_frame(self, source_bounds):
+        width, height = self.GIF_WIDTH, self.GIF_HEIGHT
+        image = QImage(width, height, QImage.Format_RGBA8888)
+        image.fill(QColor("#f4f6f8"))
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.TextAntialiasing, True)
+        target = image.rect()
+        self.scene.render(painter, target, source_bounds, Qt.KeepAspectRatio)
+        painter.end()
+
+        bits = image.bits()
+        bits.setsize(image.byteCount())
+        return np.frombuffer(bits, dtype=np.uint8).reshape((height, width, 4)).copy()
 
     def _on_node_hovered(self, node, scene_position) -> None:
         if node is None or scene_position is None:
             self._schedule_popup_hide()
+            return
+        if self._animation_active:
             return
         self._hide_timer.stop()
         self._popup.set_information(node)
@@ -352,7 +567,8 @@ class GraphView(QGraphicsView):
             event.ignore()
             return
         current_scale = self.transform().m11()
-        factor = 1.15 if delta > 0 else 1 / 1.15
+        # A 5% step is much less abrupt than the previous 15% step.
+        factor = 1.05 if delta > 0 else 1 / 1.05
         if factor > 1 and current_scale >= 5.0:
             event.accept()
             return
