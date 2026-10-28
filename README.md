@@ -46,6 +46,12 @@ The graph canvas has a right-hand Graph Settings panel:
 
 Graph layout settings apply to the active session. Changing layout settings redraws the current graph and fits it to the viewport. GIF export uses the current graph layout and animation speed.
 
+## Interactive nuclide chart
+
+The Nuclide Chart button opens a pan-and-zoom map of every nuclide in the locally loaded IAEA LiveChart `ground_states` table. Squares are positioned by neutron number N and proton number Z, colored by the first reported decay mode, and expose half-life and decay-branch details on selection. Use the search field to jump to an isotope, filter the map by decay category, or send a selected nuclide to the decay-tree builder.
+
+This first chart covers the current ground-state table, not every excited or metastable nuclear level shown by the full IAEA LiveChart. Those levels require additional API queries and a broader data model. Data source: [IAEA LiveChart of Nuclides](https://nds.iaea.org/relnsd/vcharthtml/VChartHTML.html); Nucleaview is not endorsed by the IAEA.
+
 ## Desktop distribution
 
 End users should not need to install Python or pip packages: build a native package for each operating system. The GitHub Actions workflow .github/workflows/build.yml builds a Windows artifact on Windows and a macOS artifact on macOS when manually dispatched or when a v* tag is pushed. Native binaries are OS-specific; a Windows binary is not a macOS binary.
