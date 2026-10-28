@@ -116,7 +116,6 @@ class _NuclideNodeItem(QGraphicsEllipseItem):
         self.setBrush(QBrush(Qt.darkGreen if node.get("status") == "stable" else Qt.darkCyan))
         self.setPen(QPen(Qt.black, 1.4))
         self.setPos(x, y)
-        self.setToolTip(f"{node.get('name', '')}\nStatus: {node.get('status', 'unknown')}")
         self.setAcceptHoverEvents(True)
         self.setZValue(2)
 
