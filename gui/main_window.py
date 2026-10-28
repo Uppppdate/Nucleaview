@@ -135,10 +135,12 @@ class MainWindow(QMainWindow):
 
         help_label = QLabel(
             "Navigation\n"
-            "• Mouse wheel: zoom in / out\n"
+            "• Mouse wheel: zoom in / out (5% per step)\n"
             "• Hold left mouse button and drag: move the graph\n"
-            "• Hover over a node: view nuclide data\n"
-            "• Use Copy information in the popup to copy its text"
+            "• Build animates the tree by generation\n"
+            "• Animation speed controls milliseconds per generation\n"
+            "• Save GIF exports the reveal animation\n"
+            "• Hover over a node: view and copy nuclide data"
         )
         help_label.setWordWrap(True)
         layout.addWidget(help_label)
@@ -237,9 +239,9 @@ class MainWindow(QMainWindow):
             frame_count = self.graph_view.export_gif(path)
             self.status_label.setText(f"GIF saved: {path} ({frame_count} frames)")
             QMessageBox.information(
-                self, "GIF Export Complete", f"Saved {frame_count} frames to:\\n{path}"
+                self, "GIF Export Complete", f"Saved {frame_count} frames to:\n{path}"
             )
-        except (OSError, RuntimeError, ValueError) as exc:
+        except Exception as exc:
             self.status_label.setText("GIF export did not complete.")
             QMessageBox.warning(self, "GIF Export Failed", str(exc))
         finally:
