@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from PyQt5.QtCore import QPoint, QRectF, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QBrush, QColor, QFont, QPen
+from PyQt5.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt5.QtWidgets import (
     QComboBox,
     QDialog,
@@ -140,7 +140,7 @@ class _NuclideChartView(QGraphicsView):
         self.dialog = dialog
         self._panning = False
         self._last_pos = QPoint()
-        self.setRenderHint(self.renderHints().Antialiasing, True)
+        self.setRenderHint(QPainter.Antialiasing, True)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
         self.setViewportUpdateMode(QGraphicsView.BoundingRectViewportUpdate)
