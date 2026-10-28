@@ -4,7 +4,6 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-import imageio.v2 as imageio
 import numpy as np
 from PyQt5.QtCore import QElapsedTimer, QPoint, QPointF, QRectF, QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import (
@@ -152,9 +151,11 @@ class GraphView(QGraphicsView):
 
     node_hovered = pyqtSignal(object, object)
     ANIMATION_TICK_MS = 16
-    GIF_WIDTH = 1200
-    GIF_HEIGHT = 800
-    GIF_MAX_FRAMES = 240
+    # Larger frames preserve circular nodes and readable text in the GIF.
+    GIF_WIDTH = 1600
+    GIF_HEIGHT = 1067
+    # Keep peak palette-frame memory bounded for large decay trees.
+    GIF_MAX_FRAMES = 120
     GIF_HOLD_MS = 600
 
     def __init__(self):
@@ -460,9 +461,12 @@ class GraphView(QGraphicsView):
             self._animation_active = False
 
     def export_gif(self, path: str) -> int:
-        """Render the current tree's reveal animation to an animated GIF.
+        """Render a high-resolution, palette-consistent animated GIF.
 
-        Returns the number of frames written. Raises RuntimeError if cancelled.
+        A shared 256-colour palette is sampled from the fully rendered graph,
+        then reused for every frame so antialiased text and circles do not
+        flicker or lose contrast as the GIF changes frames. Raises RuntimeError
+        if the user cancels the export.
         """
         if self.current_tree is None:
             raise ValueError("Build or load a decay tree before exporting a GIF.")
@@ -470,6 +474,10 @@ class GraphView(QGraphicsView):
         bounds = self.scene.itemsBoundingRect().adjusted(-70, -70, 70, 70)
         if bounds.isNull() or not bounds.isValid():
             raise ValueError("The current graph has no renderable content.")
+
+        # Pillow writes a shared-palette GIF and keeps frames in indexed form,
+        # using far less memory than buffering full RGBA frames through imageio.
+        from PIL import Image
 
         total_ms = max(1, self._animation_total_ms)
         interval_ms = max(80, math.ceil(total_ms / self.GIF_MAX_FRAMES / 10) * 10)
@@ -481,57 +489,91 @@ class GraphView(QGraphicsView):
 
         self._hide_timer.stop()
         self._popup.hide()
-        progress = QProgressDialog("Rendering animation frames…", "Cancel", 0, frame_count, self)
+        progress = QProgressDialog(
+            "Preparing high-quality GIF…", "Cancel", 0, frame_count + 1, self
+        )
         progress.setWindowTitle("Export animated GIF")
         progress.setWindowModality(Qt.WindowModal)
         progress.setMinimumDuration(0)
         progress.show()
         QApplication.processEvents()
 
-        writer = None
+        frames = []
         frames_written = 0
         try:
-            writer = imageio.get_writer(
-                path,
-                mode="I",
-                duration=interval_ms / 1000.0,
-                loop=0,
+            if progress.wasCanceled():
+                raise RuntimeError("GIF export was cancelled.")
+
+            # Make a palette from the complete graph: all node, edge and text
+            # colours are then available to every animation frame.
+            self._set_animation_progress(total_ms)
+            palette_pixels = self._render_frame(bounds)
+            palette_source = Image.fromarray(palette_pixels[:, :, :3], mode="RGB")
+            shared_palette = palette_source.quantize(
+                colors=256,
+                method=Image.Quantize.MEDIANCUT,
+                dither=Image.Dither.NONE,
             )
+            progress.setValue(1)
+            QApplication.processEvents()
+
+            durations = []
             for index, timestamp in enumerate(times):
                 if progress.wasCanceled():
                     raise RuntimeError("GIF export was cancelled.")
                 QApplication.processEvents()
                 if progress.wasCanceled():
                     raise RuntimeError("GIF export was cancelled.")
-                self._set_animation_progress(timestamp)
-                frame = self._render_frame(bounds)
-                writer.append_data(frame)
+
+                if timestamp == total_ms:
+                    rgb_image = palette_source
+                else:
+                    self._set_animation_progress(timestamp)
+                    frame = self._render_frame(bounds)
+                    rgb_image = Image.fromarray(frame[:, :, :3], mode="RGB")
+
+                indexed_frame = rgb_image.quantize(
+                    palette=shared_palette,
+                    dither=Image.Dither.NONE,
+                )
+                frames.append(indexed_frame)
+                durations.append(interval_ms)
                 frames_written += 1
-                progress.setValue(index + 1)
+                progress.setValue(index + 2)
                 QApplication.processEvents()
 
-            # Hold on the fully built graph briefly at the end of the GIF.
-            self._set_animation_progress(total_ms)
-            final_frame = self._render_frame(bounds)
+            # Hold the finished graph briefly; reuse its indexed image and the
+            # same global palette rather than quantizing it independently.
+            final_frame = frames[-1]
             for hold_index in range(hold_frames):
                 if progress.wasCanceled():
                     raise RuntimeError("GIF export was cancelled.")
-                writer.append_data(final_frame)
+                frames.append(final_frame.copy())
+                durations.append(interval_ms)
                 frames_written += 1
-                progress.setValue(len(times) + hold_index + 1)
+                progress.setValue(len(times) + hold_index + 2)
                 QApplication.processEvents()
+
+            if progress.wasCanceled():
+                raise RuntimeError("GIF export was cancelled.")
+
+            frames[0].save(
+                path,
+                format="GIF",
+                save_all=True,
+                append_images=frames[1:],
+                duration=durations,
+                loop=0,
+                optimize=False,
+                disposal=2,
+            )
         except Exception:
-            if writer is not None:
-                writer.close()
-                writer = None
             try:
                 Path(path).unlink(missing_ok=True)
             except OSError:
                 pass
             raise
         finally:
-            if writer is not None:
-                writer.close()
             progress.close()
 
         # Return the live canvas to the current animation position (or final state).
@@ -548,7 +590,8 @@ class GraphView(QGraphicsView):
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
-        target = QRectF(image.rect())
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        target = QRectF(0.0, 0.0, float(width), float(height))
         self.scene.render(painter, target, source_bounds, Qt.KeepAspectRatio)
         painter.end()
 
