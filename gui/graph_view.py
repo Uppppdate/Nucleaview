@@ -211,7 +211,17 @@ class GraphView(QGraphicsView):
             self.draw_tree(self.current_tree, animate=False)
 
     def set_animation_speed(self, milliseconds_per_generation: int) -> None:
-        self.animation_speed_ms = max(100, min(1500, int(milliseconds_per_generation)))
+        new_speed = max(100, min(1500, int(milliseconds_per_generation)))
+        if new_speed == self.animation_speed_ms:
+            return
+        was_active = self._animation_active
+        self.animation_speed_ms = new_speed
+        if self.current_tree is not None:
+            self._animation_total_ms = max(1, (self._max_depth + 1) * new_speed)
+            if was_active:
+                self.start_animation()
+            else:
+                self._set_animation_progress(self._animation_total_ms)
 
     def clear_graph(self):
         self._animation_timer.stop()
@@ -470,8 +480,10 @@ class GraphView(QGraphicsView):
             for index, timestamp in enumerate(times):
                 if progress.wasCanceled():
                     raise RuntimeError("GIF export was cancelled.")
-                self._set_animation_progress(timestamp)
                 QApplication.processEvents()
+                if progress.wasCanceled():
+                    raise RuntimeError("GIF export was cancelled.")
+                self._set_animation_progress(timestamp)
                 frame = self._render_frame(bounds)
                 writer.append_data(frame)
                 frames_written += 1
