@@ -6,7 +6,7 @@ from pathlib import Path
 
 import imageio.v2 as imageio
 import numpy as np
-from PyQt5.QtCore import QElapsedTimer, QPoint, QPointF, QTimer, Qt, pyqtSignal
+from PyQt5.QtCore import QElapsedTimer, QPoint, QPointF, QRectF, QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import (
     QBrush,
     QColor,
@@ -528,7 +528,7 @@ class GraphView(QGraphicsView):
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
-        target = image.rect()
+        target = QRectF(image.rect())
         self.scene.render(painter, target, source_bounds, Qt.KeepAspectRatio)
         painter.end()
 
