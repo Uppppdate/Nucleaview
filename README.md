@@ -8,7 +8,7 @@ The app imports the official IAEA LiveChart of Nuclides API (ground_states group
 - API guide: https://www-nds.iaea.org/relnsd/vcharthtml/api_v0_guide.html
 - All ground states: https://nds.iaea.org/relnsd/v1/data?fields=ground_states&nuclides=all
 
-At first launch, Nucleaview downloads the CSV and stores the normalized records in a per-user SQLite database. Later starts use that cache without network access. The cache can be refreshed with Update Data in the app or:
+During development, the first launch downloads the CSV and stores the normalized records in a per-user SQLite database. Later starts use that cache without network access. The Update Data button refreshes it. Native desktop builds download the current dataset during packaging and bundle the SQLite database inside the app, so end users can launch and work offline without Python, pip, or a first-run dataset download. You can refresh your development cache with:
 
     python scripts/update_nuclide_database.py
 
@@ -29,7 +29,7 @@ Then choose the repository .venv interpreter in VS Code and run:
 
     python main.py
 
-Run tests with python -m pytest.
+Run tests with python -m pytest. To create a native package locally (requires network access to retrieve the latest dataset and PyInstaller installed in the development environment), run python scripts/build_app.py.
 
 ## Desktop distribution
 
