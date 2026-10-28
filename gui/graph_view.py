@@ -366,6 +366,8 @@ class GraphView(QGraphicsView):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
+            self._hide_timer.stop()
+            self._popup.hide()
             self._panning = True
             self._last_pan_pos = event.pos()
             self.viewport().setCursor(Qt.ClosedHandCursor)
