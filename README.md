@@ -42,7 +42,7 @@ The graph canvas has a right-hand Graph Settings panel:
 - Decay labels (including reported branching percentages when available) sit slightly above and parallel to each connection, with size and offset scaled by link thickness; node labels scale with node diameter.
 - Build animates the graph generation by generation: each connecting line grows from its parent, then the child node appears.
 - Animation speed controls the reveal duration per generation (100–1500 ms).
-- Save GIF exports the same reveal animation as a looping animated GIF. Export is rendered locally from the current graph.
+- Save GIF exports a 1600 × 1067 animated GIF with antialiasing and a shared 256-colour palette, improving text clarity and circle edges.
 
 Graph layout settings apply to the active session. Changing layout settings redraws the current graph and fits it to the viewport. GIF export uses the current graph layout and animation speed.
 
