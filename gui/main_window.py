@@ -57,10 +57,11 @@ class MainWindow(QMainWindow):
         self.save_button = QPushButton("Save")
         self.load_button = QPushButton("Load")
         self.update_button = QPushButton("Update Data")
+        self.gif_button = QPushButton("Save GIF")
         for widget in (
             QLabel("Nuclide:"), self.iso_input, QLabel("First decay:"),
             self.decay_input, self.build_button, self.clear_button,
-            self.save_button, self.load_button, self.update_button,
+            self.save_button, self.load_button, self.gif_button, self.update_button,
         ):
             top.addWidget(widget)
         root.addLayout(top)
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
         self.save_button.clicked.connect(self.on_save)
         self.load_button.clicked.connect(self.on_load)
         self.update_button.clicked.connect(self.on_update_data)
+        self.gif_button.clicked.connect(self.on_export_gif)
         self.iso_input.returnPressed.connect(self.on_build)
 
         self._start_data_load(force_refresh=False)
@@ -122,14 +124,23 @@ class MainWindow(QMainWindow):
         self.node_size_input.setSuffix(" px")
         self.node_size_input.setValue(self.graph_view.node_diameter)
         form.addRow("Node size:", self.node_size_input)
+
+        self.animation_speed_input = QSpinBox()
+        self.animation_speed_input.setRange(100, 1500)
+        self.animation_speed_input.setSingleStep(50)
+        self.animation_speed_input.setSuffix(" ms / level")
+        self.animation_speed_input.setValue(self.graph_view.animation_speed_ms)
+        form.addRow("Animation speed:", self.animation_speed_input)
         layout.addLayout(form)
 
         help_label = QLabel(
             "Navigation\n"
-            "• Mouse wheel: zoom in / out\n"
+            "• Mouse wheel: zoom in / out (5% per step)\n"
             "• Hold left mouse button and drag: move the graph\n"
-            "• Hover over a node: view nuclide data\n"
-            "• Use Copy information in the popup to copy its text"
+            "• Build animates the tree by generation\n"
+            "• Animation speed controls milliseconds per generation\n"
+            "• Save GIF exports the reveal animation\n"
+            "• Hover over a node: view and copy nuclide data"
         )
         help_label.setWordWrap(True)
         layout.addWidget(help_label)
@@ -138,6 +149,7 @@ class MainWindow(QMainWindow):
         self.edge_length_input.valueChanged.connect(self._apply_graph_settings)
         self.edge_width_input.valueChanged.connect(self._apply_graph_settings)
         self.node_size_input.valueChanged.connect(self._apply_graph_settings)
+        self.animation_speed_input.valueChanged.connect(self.graph_view.set_animation_speed)
         return panel
 
     def _apply_graph_settings(self, *_args) -> None:
@@ -209,6 +221,31 @@ class MainWindow(QMainWindow):
             return
         self.graph_view.draw_tree(tree)
         self.instruction.hide()
+
+    def on_export_gif(self) -> None:
+        if self.graph_view.current_tree is None:
+            QMessageBox.information(self, "Nothing to Export", "Build or load a tree first.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Decay Animation", "decay_animation.gif", "Animated GIF (*.gif)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".gif"):
+            path += ".gif"
+        self.gif_button.setEnabled(False)
+        self.status_label.setText("Rendering animated GIF…")
+        try:
+            frame_count = self.graph_view.export_gif(path)
+            self.status_label.setText(f"GIF saved: {path} ({frame_count} frames)")
+            QMessageBox.information(
+                self, "GIF Export Complete", f"Saved {frame_count} frames to:\n{path}"
+            )
+        except Exception as exc:
+            self.status_label.setText("GIF export did not complete.")
+            QMessageBox.warning(self, "GIF Export Failed", str(exc))
+        finally:
+            self.gif_button.setEnabled(True)
 
     def on_clear(self) -> None:
         self.graph_view.clear_graph()

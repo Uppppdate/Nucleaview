@@ -3,7 +3,7 @@ name: Build desktop application
 on:
   workflow_dispatch:
   push:
-    branches: [dev, loadingdata, graph-settings]
+    branches: [dev, loadingdata, graph-settings, graph-animation]
     tags: ["v*"]
 
 jobs:
