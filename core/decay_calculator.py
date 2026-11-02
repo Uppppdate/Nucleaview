@@ -103,6 +103,7 @@ def calculate_decay_masses(
     count = len(ordered)
     sink_index = count
     generator = lil_matrix((count + 1, count + 1), dtype=float)
+    normalised_branching = []
 
     for parent in ordered:
         j = index[parent.name]
@@ -136,9 +137,23 @@ def calculate_decay_masses(
                 raise ValueError(f"Invalid branching percentage for {parent.name}.")
             probabilities.append((branch, percentage / 100.0))
         probability_sum = sum(probability for _, probability in probabilities)
-        if probability_sum > 1.000001:
-            raise ValueError(f"Reported branching percentages exceed 100% for {parent.name}.")
+        # Evaluated source tables can round a dominant branch to exactly 100%
+        # while still listing a very weak secondary branch (e.g. Pu-241 alpha).
+        # A small excess is treated as rounding and the branches are scaled
+        # proportionally. A larger excess is a data-quality problem, not rounding.
+        MAX_ROUNDING_EXCESS = 1.01
+        if probability_sum > MAX_ROUNDING_EXCESS:
+            raise ValueError(
+                f"Reported branching percentages for {parent.name} sum to "
+                f"{probability_sum * 100:.6g}%, which is too far above 100% "
+                "to correct safely. Update the local IAEA nuclide database."
+            )
         if probability_sum > 1.0:
+            reported_total_pct = probability_sum * 100.0
+            normalised_branching.append({
+                "nuclide": parent.name,
+                "reported_total_pct": reported_total_pct,
+            })
             probabilities = [(branch, probability / probability_sum) for branch, probability in probabilities]
             probability_sum = 1.0
 
@@ -187,6 +202,7 @@ def calculate_decay_masses(
         "results": results,
         "tracked_mass_g": tracked_mass,
         "untracked_mass_g": max(0.0, float(final_state[sink_index])),
+        "normalised_branching": normalised_branching,
         "mass_basis": "IAEA LiveChart atomic_mass in micro-u; mass number A fallback",
         "model": "coupled Bateman equations solved by sparse matrix exponential",
     }
