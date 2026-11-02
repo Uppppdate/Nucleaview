@@ -67,3 +67,18 @@ For a clean Git history, the built binaries are published as GitHub Release asse
 ## Scientific scope
 
 The LiveChart ground-state table exposes the three listed decay modes with branching percentages where evaluated. The first-decay selector can independently choose alpha (A), beta-minus (B-), beta-plus (B+), or electron capture (EC); the compatibility option “Beta (all modes)” includes all beta-minus, beta-plus, and electron-capture branches. The current graph derives daughters only for straightforward ground-state alpha (A), beta-minus (B-), beta-plus (B+) and electron-capture (EC) transitions. It does not guess daughters for unsupported channels, and an unknown half-life is not classified as stable. Because this table reports up to three modes, the result must be described as the graph of reported supported branches rather than a guarantee that every physically possible branch has been included. For high-consequence scientific work, check the underlying evaluations and documentation.
+
+
+## Merged decay networks
+
+Decay pathways are represented as a directed graph rather than a path-by-path tree. Each ground-state nuclide is a single node; every reported decay branch is a separate directed edge with its own mode and branching percentage. If two parent nuclides feed the same daughter, their edges converge on the same daughter node. Select **All decay modes** to include the reported alpha, beta-minus, beta-plus, and electron-capture branches from the initial nuclide. The existing individual first-decay filters remain available.
+
+## Decay mass calculator
+
+Choose **Calculate Mass**, enter the initial nuclide, sample mass, and elapsed time. Mass units are kg, g, mg, and µg; time units are seconds, minutes, hours, days, and years (1 year = 365.25 days). The result table lists the calculated mass of every reachable nuclide after the specified interval.
+
+The calculation solves the coupled Bateman decay equations for the entire reachable network using a sparse matrix exponential. In rate-matrix form, each radioactive parent loses nuclei at its decay constant, while each daughter receives the parent's decay rate multiplied by the evaluated branching probability. This treats feeding and merged paths simultaneously, so a daughter reached through two parents is counted once in the population balance. Stable nuclides have zero decay constant. The calculation uses IAEA LiveChart atomic masses (atomic_mass, converted from micro-u to u) where available; if a mass is unavailable it falls back to mass number A. The solver requires a usable half-life and branching percentage for every unstable nuclide it reaches. A reported branching remainder below 100% is routed to an explicit unreported-channel sink rather than being silently renormalized.
+
+**Scientific scope and limitations:** the model assumes constant evaluated half-lives and branching fractions in a fixed environment. It does not model ionisation-dependent electron-capture changes, chemical or material effects, daughter excited/metastable levels and their isomeric transitions, unsupported decay channels, or uncertainty propagation. The local database currently contains IAEA LiveChart ground-state records and only the supported alpha, beta-minus, beta-plus, and electron-capture daughter mappings. Results are therefore a ground-state network estimate, not a substitute for a full evaluated decay-scheme calculation. For scientific or safety-critical work, verify the source evaluations and their uncertainties.
+
+The calculator uses SciPy sparse matrix exponential (expm_multiply) to solve the coupled linear system. SciPy is installed automatically with the normal requirements.
