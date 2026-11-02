@@ -8,7 +8,7 @@ from core.data_loader import Nuclide, resolve_nuclide
 
 def _mode_filter(value: str) -> set[str]:
     selected = value.strip().upper().replace("−", "-")
-    if selected in {"A", "ALPHA"}:
+    if selected in {"ALL MODES", "ALL DECAY MODES", "ALL"}:\n        return {"A", "ALPHA", "B-", "BETA-", "BETA_MINUS", "B+", "BETA+", "BETA_PLUS", "EC", "E.C."}\n    if selected in {"A", "ALPHA"}:
         return {"A", "ALPHA"}
     if selected in {"B", "BETA", "BETA DECAY", "BETA (ALL MODES)", "ALL BETA MODES"}:
         return {"B-", "BETA-", "BETA_MINUS", "B+", "BETA+", "BETA_PLUS", "EC", "E.C."}
