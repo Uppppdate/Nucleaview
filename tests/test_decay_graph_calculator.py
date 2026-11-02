@@ -67,3 +67,18 @@ def test_calculator_rejects_missing_branching_percentage():
         assert "branching percentage" in str(exc)
     else:
         raise AssertionError("Missing branching percentages must not be guessed.")
+
+def test_unreported_branch_fraction_is_not_renormalised():
+    parent = _nuclide(
+        "C-14", 6, 14, half_life="10",
+        decays=[("B-", "N-14")],
+        branches=[{"mode": "B-", "daughter": "N-14", "branching_pct": "90"}],
+    )
+    daughter = _nuclide("N-14", 7, 14, stable=True)
+    result = calculate_decay_masses(
+        {"C-14": parent, "N-14": daughter}, "C-14", 1.0, "g", 10.0, "s"
+    )
+    masses = {row["nuclide"]: row["mass_g"] for row in result["results"]}
+    assert abs(masses["C-14"] - 0.5) < 1e-9
+    assert abs(masses["N-14"] - 0.45) < 1e-9
+    assert abs(result["untracked_mass_g"] - 0.05) < 1e-9
