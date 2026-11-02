@@ -14,6 +14,8 @@ from PyQt5.QtGui import (
     QFont,
     QImage,
     QPainter,
+    QPainterPath,
+    QPainterPathStroker,
     QPen,
     QTextOption,
 )
@@ -32,6 +34,45 @@ from PyQt5.QtWidgets import (
     QPushButton,
     QVBoxLayout,
 )
+
+
+class _DecayEdgeItem(QGraphicsLineItem):
+    """Decay link with a generous hover target and a hidden-on-idle label."""
+
+    def __init__(self, x1: float, y1: float, x2: float, y2: float, hit_width: float = 14.0):
+        super().__init__(x1, y1, x2, y2)
+        self._hit_width = max(10.0, float(hit_width))
+        self._hover_label = None
+        self.setAcceptHoverEvents(True)
+        self.setZValue(0)
+
+    def set_hover_label(self, label) -> None:
+        self._hover_label = label
+        if label is not None:
+            label.setVisible(False)
+
+    def boundingRect(self):
+        margin = self._hit_width / 2.0
+        return super().boundingRect().adjusted(-margin, -margin, margin, margin)
+
+    def shape(self):
+        path = QPainterPath()
+        line = self.line()
+        path.moveTo(line.p1())
+        path.lineTo(line.p2())
+        stroker = QPainterPathStroker()
+        stroker.setWidth(self._hit_width)
+        return stroker.createStroke(path)
+
+    def hoverEnterEvent(self, event):
+        if self._hover_label is not None:
+            self._hover_label.setVisible(True)
+        super().hoverEnterEvent(event)
+
+    def hoverLeaveEvent(self, event):
+        if self._hover_label is not None:
+            self._hover_label.setVisible(False)
+        super().hoverLeaveEvent(event)
 
 
 class _NuclideInfoPopup(QFrame):
@@ -305,9 +346,8 @@ class GraphView(QGraphicsView):
             margin = min(self.node_radius, distance * 0.35)
             start = QPointF(x1 + ux * margin, y1 + uy * margin)
             end = QPointF(x2 - ux * margin, y2 - uy * margin)
-            line = QGraphicsLineItem(start.x(), start.y(), end.x(), end.y())
+            line = _DecayEdgeItem(start.x(), start.y(), end.x(), end.y())
             line.setPen(QPen(Qt.gray, self.edge_width, Qt.SolidLine, Qt.RoundCap))
-            line.setZValue(0)
             self.scene.addItem(line)
 
             mode = edge.get("mode", "")
@@ -339,6 +379,7 @@ class GraphView(QGraphicsView):
                 label.setAcceptedMouseButtons(Qt.NoButton)
                 label.setAcceptHoverEvents(False)
                 self.scene.addItem(label)
+            line.set_hover_label(label)
             self._edge_visuals.append({
                 "line": line, "start": start, "end": end,
                 "depth": depths[target], "label": label,
@@ -509,9 +550,8 @@ class GraphView(QGraphicsView):
                 start = QPointF(x1 + ux * margin, y1 + uy * margin)
                 end = QPointF(x2 - ux * margin, y2 - uy * margin)
 
-                line = QGraphicsLineItem(start.x(), start.y(), start.x(), start.y())
+                line = _DecayEdgeItem(start.x(), start.y(), start.x(), start.y())
                 line.setPen(QPen(Qt.gray, self.edge_width, Qt.SolidLine, Qt.RoundCap))
-                line.setZValue(0)
                 self.scene.addItem(line)
 
                 mode = child.get("mode", "")
@@ -550,6 +590,7 @@ class GraphView(QGraphicsView):
                     edge_label.setAcceptHoverEvents(False)
                     self.scene.addItem(edge_label)
 
+                line.set_hover_label(edge_label)
                 self._edge_visuals.append({
                     "line": line,
                     "start": start,
