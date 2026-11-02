@@ -304,7 +304,10 @@ class MainWindow(QMainWindow):
         try:
             with open(path, encoding="utf-8") as stream:
                 tree = json.load(stream)
-            if not isinstance(tree, dict) or not (\n                (tree.get("format") == "nucleaview-graph-v2" and isinstance(tree.get("nodes"), list) and isinstance(tree.get("edges"), list) and tree.get("root"))\n                or (isinstance(tree.get("children"), list) and tree.get("name"))\n            ):
+            if not isinstance(tree, dict) or not (
+                (tree.get("format") == "nucleaview-graph-v2" and isinstance(tree.get("nodes"), list) and isinstance(tree.get("edges"), list) and tree.get("root"))
+                or (isinstance(tree.get("children"), list) and tree.get("name"))
+            ):
                 raise ValueError("The selected file is not a valid Nucleaview tree.")
             self.graph_view.draw_tree(tree)
             self.instruction.hide()
