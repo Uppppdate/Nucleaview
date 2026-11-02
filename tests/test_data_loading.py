@@ -40,7 +40,7 @@ def test_beta_first_mode_does_not_invent_a_missing_daughter(tmp_path):
     nuclides = load_nuclides(database)
     tree = build_decay_tree(nuclides, "Li-7", "Beta")
     assert tree["name"] == "Li-7"
-    assert tree["children"] == []
+    assert tree["format"] == "nucleaview-graph-v2"\n    assert tree["edges"] == []
     assert tree["status"] == "no_supported_decay_data"
 
 
