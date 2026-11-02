@@ -1,7 +1,8 @@
-"""Continuous-time radioactive decay calculation on the reported nuclide network.
+"""Continuous-time decay calculation on the reachable nuclide network.
 
-Uses the matrix-exponential solution of the coupled Bateman equations. SciPy's
-sparse expm_multiply avoids path-by-path double counting when branches rejoin.
+The population vector is propagated with the matrix exponential of the coupled
+Bateman equations. A final sink state records probability flowing into
+unreported/unsupported branches without renormalising the evaluated branches.
 """
 from __future__ import annotations
 
@@ -11,7 +12,6 @@ from collections import deque
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import expm_multiply
 
-AVOGADRO = 6.02214076e23
 ATOMIC_MASS_UNIT_G = 1.66053906660e-24
 TIME_UNITS_SECONDS = {
     "s": 1.0, "sec": 1.0, "second": 1.0, "seconds": 1.0,
@@ -34,11 +34,10 @@ def _positive_float(value, description: str) -> float:
 
 
 def _atomic_mass_u(nuclide) -> float:
-    """IAEA LiveChart atomic_mass is reported in micro-u; fall back to A."""
+    """LiveChart atomic_mass values are in micro-u; fall back to mass number A."""
     raw = getattr(nuclide, "raw", {}) or {}
-    value = raw.get("atomic_mass", "")
     try:
-        mass_u = float(value) / 1_000_000.0
+        mass_u = float(raw.get("atomic_mass", "")) / 1_000_000.0
     except (TypeError, ValueError):
         mass_u = float(nuclide.A)
     if not math.isfinite(mass_u) or mass_u <= 0:
@@ -54,16 +53,20 @@ def calculate_decay_masses(
     elapsed_time: float,
     time_unit: str,
 ) -> dict:
-    """Calculate nuclide masses after elapsed_time using all reported branches.
+    """Return isotope masses at time t, using all reported supported branches.
 
-    Mass conversion uses A u per atom (mass-number approximation). Missing
-    half-lives or branching percentages are rejected rather than guessed.
-    Unreported branch remainder is treated as an untracked sink.
+    Every unstable nuclide reached must have a positive half-life and a numeric
+    branching percentage for every supported daughter branch. Branching
+    percentages below 100% are not renormalised: the missing fraction flows to
+    an unreported-channel sink.
     """
     from core.data_loader import resolve_nuclide
 
     initial_mass = _positive_float(initial_mass, "Initial mass")
-    elapsed_time = float(elapsed_time)
+    try:
+        elapsed_time = float(elapsed_time)
+    except (TypeError, ValueError):
+        raise ValueError("Elapsed time must be a valid number.") from None
     if not math.isfinite(elapsed_time) or elapsed_time < 0:
         raise ValueError("Elapsed time must be zero or greater.")
 
@@ -79,7 +82,7 @@ def calculate_decay_masses(
     if root is None:
         raise ValueError(f"Nuclide '{start}' was not found in the local dataset.")
 
-    # Collect each reachable nuclide exactly once; retain all evaluated branches.
+    # Traverse the network once. Converging parent paths never duplicate a nuclide.
     ordered = []
     by_name = {}
     queue = deque([root])
@@ -97,13 +100,12 @@ def calculate_decay_masses(
 
     index = {item.name: i for i, item in enumerate(ordered)}
     count = len(ordered)
-    sink_index = count\n    generator = lil_matrix((count + 1, count + 1), dtype=float)
-    decay_constants = {}
+    sink_index = count
+    generator = lil_matrix((count + 1, count + 1), dtype=float)
 
     for parent in ordered:
         j = index[parent.name]
         if parent.stable:
-            decay_constants[parent.name] = 0.0
             continue
         try:
             half_life = float(parent.half_life_seconds)
@@ -113,33 +115,41 @@ def calculate_decay_masses(
             ) from None
         if not math.isfinite(half_life) or half_life <= 0:
             raise ValueError(f"Cannot calculate {parent.name}: invalid half-life.")
-        lam = math.log(2.0) / half_life
-        decay_constants[parent.name] = lam
+        decay_constant = math.log(2.0) / half_life
 
         branches = [b for b in parent.branches if b.get("daughter") in index]
         if not branches:
             raise ValueError(
                 f"Cannot calculate {parent.name}: no supported daughter branch is available."
             )
-        percentages = []
+        probabilities = []
         for branch in branches:
             try:
-                pct = float(str(branch.get("branching_pct", "")).replace(",", "."))
+                percentage = float(str(branch.get("branching_pct", "")).replace(",", "."))
             except (TypeError, ValueError):
                 raise ValueError(
                     f"Cannot calculate {parent.name}: branching percentage for "
                     f"{branch.get('daughter', 'a daughter')} is missing."
                 ) from None
-            if not math.isfinite(pct) or pct < 0 or pct > 100:
+            if not math.isfinite(percentage) or percentage < 0 or percentage > 100:
                 raise ValueError(f"Invalid branching percentage for {parent.name}.")
-            percentages.append((branch, pct / 100.0))
-        if sum(p for _, p in percentages) > 1.000001:
+            probabilities.append((branch, percentage / 100.0))
+        probability_sum = sum(probability for _, probability in probabilities)
+        if probability_sum > 1.000001:
             raise ValueError(f"Reported branching percentages exceed 100% for {parent.name}.")
 
-        generator[j, j] = -lam
-        for branch, probability in percentages:
-            i = index[branch["daughter"]]
-            generator[i, j] += lam * probability
+        generator[j, j] = -decay_constant
+        for branch, probability in probabilities:
+            daughter_index = index[branch["daughter"]]
+            generator[daughter_index, j] += decay_constant * probability
+
+        # The sink state is measured in grams. Its derivative is the rate of
+        # nuclei entering unreported channels multiplied by the parent mass.
+        missing_probability = max(0.0, 1.0 - probability_sum)
+        generator[sink_index, j] = (
+            decay_constant * missing_probability
+            * _atomic_mass_u(parent) * ATOMIC_MASS_UNIT_G
+        )
 
     seconds = elapsed_time * TIME_UNITS_SECONDS[time_key]
     initial_grams = initial_mass * mass_units[mass_key]
@@ -148,12 +158,12 @@ def calculate_decay_masses(
     initial_vector[index[root.name]] = initial_atoms
 
     if seconds == 0:
-        final_atoms = initial_vector
+        final_state = initial_vector
     else:
-        final_atoms = expm_multiply(generator.tocsr() * seconds, initial_vector)
+        final_state = expm_multiply(generator.tocsr() * seconds, initial_vector)
 
     results = []
-    for item, atoms in zip(ordered, final_atoms):
+    for item, atoms in zip(ordered, final_state[:count]):
         atoms = max(0.0, float(atoms))
         grams = atoms * _atomic_mass_u(item) * ATOMIC_MASS_UNIT_G
         results.append({
@@ -172,6 +182,7 @@ def calculate_decay_masses(
         "elapsed_seconds": seconds,
         "results": results,
         "tracked_mass_g": tracked_mass,
-        "untracked_mass_g": max(0.0, initial_grams - tracked_mass),
-        "model": "coupled Bateman equations; sparse matrix exponential; mass number A approximation",
+        "untracked_mass_g": max(0.0, float(final_state[sink_index])),
+        "mass_basis": "IAEA LiveChart atomic_mass in micro-u; mass number A fallback",
+        "model": "coupled Bateman equations solved by sparse matrix exponential",
     }
