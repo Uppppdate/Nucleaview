@@ -38,10 +38,11 @@ def test_beta_first_mode_does_not_invent_a_missing_daughter(tmp_path):
     database = tmp_path / "nuclides.sqlite3"
     import_csv_to_sqlite(SAMPLE_CSV, database)
     nuclides = load_nuclides(database)
-    tree = build_decay_tree(nuclides, "Li-7", "Beta")
-    assert tree["name"] == "Li-7"
-    assert tree["children"] == []
-    assert tree["status"] == "no_supported_decay_data"
+    graph = build_decay_tree(nuclides, "Li-7", "Beta")
+    assert graph["format"] == "nucleaview-graph-v2"
+    assert graph["root"] == "Li-7"
+    assert graph["edges"] == []
+    assert graph["nodes"][0]["status"] == "no_supported_decay_data"
 
 
 def test_alpha_branch_resolves_daughter_from_z_n(tmp_path):
@@ -52,22 +53,22 @@ def test_alpha_branch_resolves_daughter_from_z_n(tmp_path):
     database = tmp_path / "alpha.sqlite3"
     import_csv_to_sqlite(alpha_csv, database)
     nuclides = load_nuclides(database)
-    tree = build_decay_tree(nuclides, "U-238", "Alpha")
-    assert len(tree["children"]) == 1
-    assert tree["children"][0]["name"] == "Th-234"
-    assert tree["children"][0]["mode"] == "A"
-    assert tree["children"][0]["branching_pct"] == "100"
+    graph = build_decay_tree(nuclides, "U-238", "Alpha")
+    assert [node["name"] for node in graph["nodes"]] == ["U-238", "Th-234"]
+    assert graph["edges"][0]["target"] == "Th-234"
+    assert graph["edges"][0]["mode"] == "A"
+    assert graph["edges"][0]["branching_pct"] == "100"
 
 
 def test_beta_plus_first_mode_resolves_daughter_from_z_n(tmp_path):
     beta_plus_csv = """z,n,symbol,half_life,unit_hl,half_life_sec,decay_1,decay_1_%,decay_2,decay_2_%,decay_3,decay_3_%
-2,5,He,stable,, ,S,100,,,, 
-3,4,Li,0.84,s,0.84,B+,100,,,, 
+2,5,He,stable,, ,S,100,,,,
+3,4,Li,0.84,s,0.84,B+,100,,,,
 """
     database = tmp_path / "beta_plus.sqlite3"
     import_csv_to_sqlite(beta_plus_csv, database)
     nuclides = load_nuclides(database)
-    tree = build_decay_tree(nuclides, "Li-7", "Beta+")
-    assert len(tree["children"]) == 1
-    assert tree["children"][0]["name"] == "He-7"
-    assert tree["children"][0]["mode"] == "B+"
+    graph = build_decay_tree(nuclides, "Li-7", "Beta+")
+    assert len(graph["nodes"]) == 2
+    assert graph["edges"][0]["target"] == "He-7"
+    assert graph["edges"][0]["mode"] == "B+"

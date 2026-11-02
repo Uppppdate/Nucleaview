@@ -14,6 +14,8 @@ from PyQt5.QtGui import (
     QFont,
     QImage,
     QPainter,
+    QPainterPath,
+    QPainterPathStroker,
     QPen,
     QTextOption,
 )
@@ -32,6 +34,45 @@ from PyQt5.QtWidgets import (
     QPushButton,
     QVBoxLayout,
 )
+
+
+class _DecayEdgeItem(QGraphicsLineItem):
+    """Decay link with a generous hover target and a hidden-on-idle label."""
+
+    def __init__(self, x1: float, y1: float, x2: float, y2: float, hit_width: float = 14.0):
+        super().__init__(x1, y1, x2, y2)
+        self._hit_width = max(10.0, float(hit_width))
+        self._hover_label = None
+        self.setAcceptHoverEvents(True)
+        self.setZValue(0)
+
+    def set_hover_label(self, label) -> None:
+        self._hover_label = label
+        if label is not None:
+            label.setVisible(False)
+
+    def boundingRect(self):
+        margin = self._hit_width / 2.0
+        return super().boundingRect().adjusted(-margin, -margin, margin, margin)
+
+    def shape(self):
+        path = QPainterPath()
+        line = self.line()
+        path.moveTo(line.p1())
+        path.lineTo(line.p2())
+        stroker = QPainterPathStroker()
+        stroker.setWidth(self._hit_width)
+        return stroker.createStroke(path)
+
+    def hoverEnterEvent(self, event):
+        if self._hover_label is not None:
+            self._hover_label.setVisible(True)
+        super().hoverEnterEvent(event)
+
+    def hoverLeaveEvent(self, event):
+        if self._hover_label is not None:
+            self._hover_label.setVisible(False)
+        super().hoverLeaveEvent(event)
 
 
 class _NuclideInfoPopup(QFrame):
@@ -243,7 +284,147 @@ class GraphView(QGraphicsView):
         self._max_depth = 0
         self._animation_total_ms = 0
 
+    def _draw_deduplicated_graph(self, graph, *, animate: bool = True):
+        """Render one visual node per nuclide, even when several paths rejoin."""
+        self._animation_timer.stop()
+        self._animation_active = False
+        self._hide_timer.stop()
+        self._popup.hide()
+        self.scene.clear()
+        self.nodes.clear()
+        self._node_visuals.clear()
+        self._edge_visuals.clear()
+        self.current_tree = graph
+
+        node_map = {node["id"]: node for node in graph.get("nodes", [])}
+        edges = graph.get("edges", [])
+        root_id = graph.get("root")
+        if root_id not in node_map:
+            raise ValueError("The decay graph has no valid root node.")
+
+        # Longest-path layering gives every shared daughter one column after
+        # all of its parents. The evaluated decay network should be acyclic.
+        depths = {node_id: (-10**9) for node_id in node_map}
+        depths[root_id] = 0
+        for _ in range(max(1, len(node_map))):
+            changed = False
+            for edge in edges:
+                source, target = edge["source"], edge["target"]
+                if source in depths and target in depths and depths[source] >= 0:
+                    candidate = depths[source] + 1
+                    if candidate > depths[target]:
+                        depths[target] = candidate
+                        changed = True
+            if not changed:
+                break
+        for node_id in depths:
+            if depths[node_id] < 0:
+                depths[node_id] = 0
+            node_map[node_id]["_id"] = node_id
+            node_map[node_id]["depth"] = depths[node_id]
+
+        layers = {}
+        for node_id, depth in depths.items():
+            layers.setdefault(depth, []).append(node_id)
+        positions = {}
+        for depth, ids in layers.items():
+            for row, node_id in enumerate(ids):
+                positions[node_id] = (depth * self.edge_length, row * self.vertical_spacing)
+
+        # Draw edges first so the unique nuclide nodes remain in front.
+        for edge in edges:
+            source, target = edge["source"], edge["target"]
+            if source not in positions or target not in positions:
+                continue
+            x1, y1 = positions[source]
+            x2, y2 = positions[target]
+            dx, dy = x2 - x1, y2 - y1
+            distance = math.hypot(dx, dy)
+            if distance <= 0:
+                continue
+            ux, uy = dx / distance, dy / distance
+            margin = min(self.node_radius, distance * 0.35)
+            start = QPointF(x1 + ux * margin, y1 + uy * margin)
+            end = QPointF(x2 - ux * margin, y2 - uy * margin)
+            line = _DecayEdgeItem(start.x(), start.y(), end.x(), end.y())
+            line.setPen(QPen(Qt.gray, self.edge_width, Qt.SolidLine, Qt.RoundCap))
+            self.scene.addItem(line)
+
+            mode = edge.get("mode", "")
+            pct = edge.get("branching_pct", "")
+            label_text = f"{mode} {str(pct) + '%' if pct else ''}".strip()
+            label = None
+            if label_text:
+                label = QGraphicsTextItem(label_text)
+                font = QFont("Arial")
+                font.setPointSizeF(max(10.0, min(14.0, 10.0 + self.edge_width * 0.5)))
+                label.setFont(font)
+                label.setDefaultTextColor(Qt.darkRed)
+                rect = label.boundingRect()
+                midpoint = QPointF((start.x() + end.x()) / 2, (start.y() + end.y()) / 2)
+                angle = math.degrees(math.atan2(dy, dx))
+                if angle > 90:
+                    angle -= 180
+                elif angle < -90:
+                    angle += 180
+                label.setTransformOriginPoint(rect.center())
+                label.setRotation(angle)
+                clearance = self.edge_width * 0.75 + font.pointSizeF() * 0.65
+                radians = math.radians(angle)
+                label.setPos(
+                    midpoint.x() - rect.center().x() + math.sin(radians) * clearance,
+                    midpoint.y() - rect.center().y() - math.cos(radians) * clearance,
+                )
+                label.setZValue(1)
+                label.setAcceptedMouseButtons(Qt.NoButton)
+                label.setAcceptHoverEvents(False)
+                self.scene.addItem(label)
+            line.set_hover_label(label)
+            self._edge_visuals.append({
+                "line": line, "start": start, "end": end,
+                "depth": depths[target], "label": label,
+            })
+
+        for node_id, node in node_map.items():
+            x, y = positions[node_id]
+            item = _NuclideNodeItem(x, y, self.node_radius, node, self)
+            self.scene.addItem(item)
+            self.nodes[node_id] = item
+            label = QGraphicsTextItem(node.get("name", "Unknown"))
+            font = QFont("Arial")
+            font.setPointSizeF(max(10.0, min(13.5, 10.0 + (self.node_diameter - 36) * 0.0875)))
+            label.setFont(font)
+            label.setDefaultTextColor(Qt.white)
+            label.setTextWidth(max(26, self.node_diameter - 6))
+            option = QTextOption()
+            option.setAlignment(Qt.AlignCenter)
+            label.document().setDefaultTextOption(option)
+            rect = label.boundingRect()
+            label.setPos(x - label.textWidth() / 2, y - rect.height() / 2)
+            label.setZValue(3)
+            label.setAcceptedMouseButtons(Qt.NoButton)
+            label.setAcceptHoverEvents(False)
+            self.scene.addItem(label)
+            self._node_visuals.append({"item": item, "label": label, "depth": depths[node_id]})
+
+        self._max_depth = max(depths.values(), default=0)
+        bounds = self.scene.itemsBoundingRect().adjusted(-70, -70, 70, 70)
+        if bounds.isNull() or not bounds.isValid():
+            bounds = self.scene.sceneRect()
+        pan_margin = max(1000, self.edge_length * 8)
+        self.scene.setSceneRect(bounds.adjusted(-pan_margin, -pan_margin, pan_margin, pan_margin))
+        self.fitInView(bounds, Qt.KeepAspectRatio)
+        self._animation_total_ms = max(1, (self._max_depth + 1) * self.animation_speed_ms)
+        if animate:
+            self.start_animation()
+        else:
+            self._set_animation_progress(self._animation_total_ms)
+
     def draw_tree(self, tree, *, animate: bool = True):
+        if isinstance(tree, dict) and tree.get("format") == "nucleaview-graph-v2":
+            self._draw_deduplicated_graph(tree, animate=animate)
+            return
+
         self._animation_timer.stop()
         self._animation_active = False
         self._hide_timer.stop()
@@ -369,9 +550,8 @@ class GraphView(QGraphicsView):
                 start = QPointF(x1 + ux * margin, y1 + uy * margin)
                 end = QPointF(x2 - ux * margin, y2 - uy * margin)
 
-                line = QGraphicsLineItem(start.x(), start.y(), start.x(), start.y())
+                line = _DecayEdgeItem(start.x(), start.y(), start.x(), start.y())
                 line.setPen(QPen(Qt.gray, self.edge_width, Qt.SolidLine, Qt.RoundCap))
-                line.setZValue(0)
                 self.scene.addItem(line)
 
                 mode = child.get("mode", "")
@@ -410,6 +590,7 @@ class GraphView(QGraphicsView):
                     edge_label.setAcceptHoverEvents(False)
                     self.scene.addItem(edge_label)
 
+                line.set_hover_label(edge_label)
                 self._edge_visuals.append({
                     "line": line,
                     "start": start,
