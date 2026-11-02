@@ -113,5 +113,5 @@ class DecayCalculatorDialog(QDialog):
                 "(proportional scaling for rounding)"
                 for item in adjustments
             )
-            summary_text += "\\n\\nBranching-data adjustment: " + details
+            summary_text += "\n\nBranching-data adjustment: " + details
         self.summary.setText(summary_text)
