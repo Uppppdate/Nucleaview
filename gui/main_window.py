@@ -23,6 +23,7 @@ from PyQt5.QtWidgets import (
 )
 
 from core.decay_logic import build_decay_tree
+from gui.calculator_dialog import DecayCalculatorDialog
 from gui.data_worker import DataLoadWorker
 from gui.graph_view import GraphView
 from gui.nuclide_chart import NuclideChartDialog
@@ -60,10 +61,11 @@ class MainWindow(QMainWindow):
         self.update_button = QPushButton("Update Data")
         self.gif_button = QPushButton("Save GIF")
         self.chart_button = QPushButton("Nuclide Chart")
+        self.calculator_button = QPushButton("Calculate Mass")
         for widget in (
             QLabel("Nuclide:"), self.iso_input, QLabel("First decay:"),
             self.decay_input, self.build_button, self.clear_button,
-            self.save_button, self.load_button, self.gif_button, self.chart_button, self.update_button,
+            self.save_button, self.load_button, self.gif_button, self.chart_button, self.calculator_button, self.update_button,
         ):
             top.addWidget(widget)
         root.addLayout(top)
@@ -87,6 +89,7 @@ class MainWindow(QMainWindow):
         self.update_button.clicked.connect(self.on_update_data)
         self.gif_button.clicked.connect(self.on_export_gif)
         self.chart_button.clicked.connect(self.on_open_nuclide_chart)
+        self.calculator_button.clicked.connect(self.on_open_calculator)
         self.iso_input.returnPressed.connect(self.on_build)
 
         self._start_data_load(force_refresh=False)
@@ -209,7 +212,7 @@ class MainWindow(QMainWindow):
             "After a successful download the local cache works offline.",
         )
 
-    def on_update_data(self) -> None:
+    def on_open_calculator(self) -> None:\n        if not self.nuclides:\n            QMessageBox.information(self, "Nuclide Data", "Load nuclide data before calculating decay.")\n            return\n        dialog = DecayCalculatorDialog(self.nuclides, self.iso_input.text().strip(), self)\n        dialog.exec_()\n\n    def on_update_data(self) -> None:
         self._start_data_load(force_refresh=True)
 
     def on_open_nuclide_chart(self) -> None:
@@ -294,7 +297,7 @@ class MainWindow(QMainWindow):
         try:
             with open(path, encoding="utf-8") as stream:
                 tree = json.load(stream)
-            if not isinstance(tree, dict) or not isinstance(tree.get("children"), list) or not tree.get("name"):
+            if not isinstance(tree, dict) or not (\n                (tree.get("format") == "nucleaview-graph-v2" and isinstance(tree.get("nodes"), list) and isinstance(tree.get("edges"), list) and tree.get("root"))\n                or (isinstance(tree.get("children"), list) and tree.get("name"))\n            ):
                 raise ValueError("The selected file is not a valid Nucleaview tree.")
             self.graph_view.draw_tree(tree)
             self.instruction.hide()
