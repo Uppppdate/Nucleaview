@@ -1,3 +1,4 @@
 PyQt5>=5.15
 imageio
 numpy
+scipy>=1.11
