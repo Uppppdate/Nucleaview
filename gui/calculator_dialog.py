@@ -4,6 +4,7 @@ from __future__ import annotations
 from PyQt5.QtWidgets import (
     QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
     QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QLineEdit, QWidget,
 )
 
 from core.decay_calculator import calculate_decay_masses
