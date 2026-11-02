@@ -18,7 +18,7 @@ class DecayCalculatorDialog(QDialog):
 
         root = QVBoxLayout(self)
         form = QFormLayout()
-        self.nuclide_input = __import__("PyQt5.QtWidgets", fromlist=["QLineEdit"]).QLineEdit(initial_nuclide)
+        self.nuclide_input = QLineEdit(initial_nuclide)
         self.mass_input = QDoubleSpinBox()
         self.mass_input.setDecimals(9)
         self.mass_input.setRange(0.000000001, 1e12)
@@ -28,7 +28,7 @@ class DecayCalculatorDialog(QDialog):
         mass_row = QHBoxLayout()
         mass_row.addWidget(self.mass_input)
         mass_row.addWidget(self.mass_unit)
-        mass_widget = __import__("PyQt5.QtWidgets", fromlist=["QWidget"]).QWidget()
+        mass_widget = QWidget()
         mass_widget.setLayout(mass_row)
 
         self.time_input = QDoubleSpinBox()
@@ -40,7 +40,7 @@ class DecayCalculatorDialog(QDialog):
         time_row = QHBoxLayout()
         time_row.addWidget(self.time_input)
         time_row.addWidget(self.time_unit)
-        time_widget = __import__("PyQt5.QtWidgets", fromlist=["QWidget"]).QWidget()
+        time_widget = QWidget()
         time_widget.setLayout(time_row)
 
         form.addRow("Initial nuclide:", self.nuclide_input)
@@ -63,7 +63,7 @@ class DecayCalculatorDialog(QDialog):
 
         note = QLabel(
             "Model: coupled Bateman equations with all reported supported branches. "
-            "Mass conversion uses mass number A as the atomic-mass approximation. "
+            "Mass conversion uses IAEA atomic masses when available (mass number A fallback). "
             "Unreported branch remainder is not assigned to a daughter; results are limited "
             "to the IAEA LiveChart ground-state data available in the local database."
         )
