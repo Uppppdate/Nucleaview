@@ -8,7 +8,9 @@ from core.data_loader import Nuclide, resolve_nuclide
 
 def _mode_filter(value: str) -> set[str]:
     selected = value.strip().upper().replace("−", "-")
-    if selected in {"ALL MODES", "ALL DECAY MODES", "ALL"}:\n        return {"A", "ALPHA", "B-", "BETA-", "BETA_MINUS", "B+", "BETA+", "BETA_PLUS", "EC", "E.C."}\n    if selected in {"A", "ALPHA"}:
+    if selected in {"ALL MODES", "ALL DECAY MODES", "ALL"}:
+        return {"A", "ALPHA", "B-", "BETA-", "BETA_MINUS", "B+", "BETA+", "BETA_PLUS", "EC", "E.C."}
+    if selected in {"A", "ALPHA"}:
         return {"A", "ALPHA"}
     if selected in {"B", "BETA", "BETA DECAY", "BETA (ALL MODES)", "ALL BETA MODES"}:
         return {"B-", "BETA-", "BETA_MINUS", "B+", "BETA+", "BETA_PLUS", "EC", "E.C."}
@@ -31,8 +33,8 @@ def build_decay_tree(
 ) -> dict[str, Any]:
     """Return a graph document: one node per nuclide and one item per decay edge.
 
-    The selected mode filters only the initial nuclide's transitions, matching the
-    previous UI behaviour. Shared daughters are represented by a single node.
+    The selected mode filters only the initial nuclide's transitions. Shared
+    daughters are represented by one node and multiple incoming edges.
     """
     root = resolve_nuclide(nuclides, start)
     if root is None:
@@ -99,17 +101,18 @@ def build_decay_tree(
                 "mode": mode,
                 "branching_pct": branch.get("branching_pct", "") if branch else "",
             }
-            if edge not in edges:
+            # Do not add a back-edge if malformed source data form a cycle.
+            if child_nuclide.name not in ancestry + (nuclide.name,) and edge not in edges:
                 edges.append(edge)
             visit(child_nuclide, depth + 1, ancestry + (nuclide.name,))
 
     visit(root, 0, ())
     for node in nodes.values():
         if node["status"] == "unknown":
-            if any(edge["source"] == node["id"] for edge in edges):
-                node["status"] = "branching" if sum(e["source"] == node["id"] for e in edges) > 1 else "decaying"
-            else:
-                node["status"] = "no_supported_decay_data"
+            outgoing = sum(edge["source"] == node["id"] for edge in edges)
+            node["status"] = (
+                "branching" if outgoing > 1 else "decaying"
+            ) if outgoing else "no_supported_decay_data"
 
     return {
         "format": "nucleaview-graph-v2",
