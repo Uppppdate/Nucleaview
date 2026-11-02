@@ -100,9 +100,18 @@ class DecayCalculatorDialog(QDialog):
             for column, value in enumerate(values):
                 self.table.setItem(row_index, column, QTableWidgetItem(value))
         self.table.setSortingEnabled(True)
-        self.summary.setText(
+        summary_text = (
             f'After {result["elapsed_seconds"]:.6g} s: {len(result["results"])} nuclides '
             f'tracked; total tracked mass {result["tracked_mass_g"]:.8g} g. '
             f'Untracked mass from unreported/unsupported branches: '
             f'{result["untracked_mass_g"]:.8g} g.'
         )
+        adjustments = result.get("normalised_branching", [])
+        if adjustments:
+            details = "; ".join(
+                f'{item["nuclide"]}: {item["reported_total_pct"]:.8g}% → 100% '
+                "(proportional scaling for rounding)"
+                for item in adjustments
+            )
+            summary_text += "\\n\\nBranching-data adjustment: " + details
+        self.summary.setText(summary_text)
