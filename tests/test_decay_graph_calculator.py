@@ -82,3 +82,50 @@ def test_unreported_branch_fraction_is_not_renormalised():
     assert abs(masses["C-14"] - 0.5) < 1e-9
     assert abs(masses["N-14"] - 0.45) < 1e-9
     assert abs(result["untracked_mass_g"] - 0.05) < 1e-9
+
+
+
+def test_small_branching_rounding_excess_is_normalised_and_reported():
+    parent = _nuclide(
+        "Pu-241", 94, 241, half_life="10",
+        decays=[("B-", "Am-241"), ("A", "U-237")],
+        branches=[
+            {"mode": "B-", "daughter": "Am-241", "branching_pct": "100"},
+            {"mode": "A", "daughter": "U-237", "branching_pct": "0.00245"},
+        ],
+    )
+    americium = _nuclide("Am-241", 95, 241, stable=True)
+    uranium = _nuclide("U-237", 92, 237, stable=True)
+    result = calculate_decay_masses(
+        {"Pu-241": parent, "Am-241": americium, "U-237": uranium},
+        "Pu-241", 1.0, "g", 10.0, "s",
+    )
+    atoms = {row["nuclide"]: row["atoms"] for row in result["results"]}
+    daughter_atoms = atoms["Am-241"] + atoms["U-237"]
+    assert abs(atoms["Am-241"] / daughter_atoms - 100.0 / 100.00245) < 1e-10
+    assert abs(atoms["U-237"] / daughter_atoms - 0.00245 / 100.00245) < 1e-10
+    assert len(result["normalised_branching"]) == 1
+    assert result["normalised_branching"][0]["nuclide"] == "Pu-241"
+    assert abs(result["normalised_branching"][0]["reported_total_pct"] - 100.00245) < 1e-9
+
+
+def test_large_branching_excess_is_rejected_as_bad_data():
+    parent = _nuclide(
+        "C-14", 6, 14, half_life="10",
+        decays=[("B-", "N-14"), ("A", "C-10")],
+        branches=[
+            {"mode": "B-", "daughter": "N-14", "branching_pct": "100"},
+            {"mode": "A", "daughter": "C-10", "branching_pct": "5"},
+        ],
+    )
+    daughter_n = _nuclide("N-14", 7, 14, stable=True)
+    daughter_c = _nuclide("C-10", 6, 10, stable=True)
+    try:
+        calculate_decay_masses(
+            {"C-14": parent, "N-14": daughter_n, "C-10": daughter_c},
+            "C-14", 1.0, "g", 10.0, "s",
+        )
+    except ValueError as exc:
+        assert "too far above 100%" in str(exc)
+    else:
+        raise AssertionError("Large branching inconsistencies must not be normalized.")
