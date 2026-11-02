@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         self.iso_input = QLineEdit()
         self.iso_input.setPlaceholderText("Nuclide, e.g. U-238")
         self.decay_input = QComboBox()
-        self.decay_input.addItems(["Alpha", "Beta−", "Beta+", "Electron capture", "Beta (all modes)"])
+        self.decay_input.addItems(["All decay modes", "Alpha", "Beta−", "Beta+", "Electron capture", "Beta (all modes)"])
         self.build_button = QPushButton("Build")
         self.clear_button = QPushButton("Clear")
         self.save_button = QPushButton("Save")
