@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from collections import deque
 
+import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import expm_multiply
 
@@ -154,7 +155,7 @@ def calculate_decay_masses(
     seconds = elapsed_time * TIME_UNITS_SECONDS[time_key]
     initial_grams = initial_mass * mass_units[mass_key]
     initial_atoms = initial_grams / (_atomic_mass_u(root) * ATOMIC_MASS_UNIT_G)
-    initial_vector = [0.0] * (count + 1)
+    initial_vector = np.zeros(count + 1, dtype=float)
     initial_vector[index[root.name]] = initial_atoms
 
     if seconds == 0:
