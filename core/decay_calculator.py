@@ -138,6 +138,9 @@ def calculate_decay_masses(
         probability_sum = sum(probability for _, probability in probabilities)
         if probability_sum > 1.000001:
             raise ValueError(f"Reported branching percentages exceed 100% for {parent.name}.")
+        if probability_sum > 1.0:
+            probabilities = [(branch, probability / probability_sum) for branch, probability in probabilities]
+            probability_sum = 1.0
 
         generator[j, j] = -decay_constant
         for branch, probability in probabilities:
