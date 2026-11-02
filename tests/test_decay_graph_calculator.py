@@ -30,7 +30,7 @@ def test_shared_daughter_is_one_graph_node():
         "Bi-214": _nuclide("Bi-214", 83, 214, stable=True),
         "Rn-218": _nuclide("Rn-218", 86, 218, stable=True),
     }
-    graph = build_decay_tree(nuclides, "Po-218", "Beta (all modes)")
+    graph = build_decay_tree(nuclides, "Po-218", "All decay modes")
     names = [node["name"] for node in graph["nodes"]]
     assert names.count("Bi-214") == 1
     bi_edges = [edge for edge in graph["edges"] if edge["target"] == "Bi-214"]
