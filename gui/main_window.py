@@ -212,7 +212,14 @@ class MainWindow(QMainWindow):
             "After a successful download the local cache works offline.",
         )
 
-    def on_open_calculator(self) -> None:\n        if not self.nuclides:\n            QMessageBox.information(self, "Nuclide Data", "Load nuclide data before calculating decay.")\n            return\n        dialog = DecayCalculatorDialog(self.nuclides, self.iso_input.text().strip(), self)\n        dialog.exec_()\n\n    def on_update_data(self) -> None:
+    def on_open_calculator(self) -> None:
+        if not self.nuclides:
+            QMessageBox.information(self, "Nuclide Data", "Load nuclide data before calculating decay.")
+            return
+        dialog = DecayCalculatorDialog(self.nuclides, self.iso_input.text().strip(), self)
+        dialog.exec_()
+
+    def on_update_data(self) -> None:
         self._start_data_load(force_refresh=True)
 
     def on_open_nuclide_chart(self) -> None:
