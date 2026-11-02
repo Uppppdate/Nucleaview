@@ -33,6 +33,19 @@ def _positive_float(value, description: str) -> float:
     return number
 
 
+def _atomic_mass_u(nuclide) -> float:
+    """IAEA LiveChart atomic_mass is reported in micro-u; fall back to A."""
+    raw = getattr(nuclide, "raw", {}) or {}
+    value = raw.get("atomic_mass", "")
+    try:
+        mass_u = float(value) / 1_000_000.0
+    except (TypeError, ValueError):
+        mass_u = float(nuclide.A)
+    if not math.isfinite(mass_u) or mass_u <= 0:
+        mass_u = float(nuclide.A)
+    return mass_u
+
+
 def calculate_decay_masses(
     nuclides: dict,
     start: str,
@@ -84,7 +97,7 @@ def calculate_decay_masses(
 
     index = {item.name: i for i, item in enumerate(ordered)}
     count = len(ordered)
-    generator = lil_matrix((count, count), dtype=float)
+    sink_index = count\n    generator = lil_matrix((count + 1, count + 1), dtype=float)
     decay_constants = {}
 
     for parent in ordered:
@@ -130,7 +143,7 @@ def calculate_decay_masses(
 
     seconds = elapsed_time * TIME_UNITS_SECONDS[time_key]
     initial_grams = initial_mass * mass_units[mass_key]
-    initial_atoms = initial_grams / (root.A * ATOMIC_MASS_UNIT_G)
+    initial_atoms = initial_grams / (_atomic_mass_u(root) * ATOMIC_MASS_UNIT_G)
     initial_vector = [0.0] * count
     initial_vector[index[root.name]] = initial_atoms
 
@@ -142,7 +155,7 @@ def calculate_decay_masses(
     results = []
     for item, atoms in zip(ordered, final_atoms):
         atoms = max(0.0, float(atoms))
-        grams = atoms * item.A * ATOMIC_MASS_UNIT_G
+        grams = atoms * _atomic_mass_u(item) * ATOMIC_MASS_UNIT_G
         results.append({
             "nuclide": item.name,
             "atoms": atoms,
